@@ -21,3 +21,7 @@ UAI,upload_animal_image,Carica e gestisci foto animali
 BAE,browse_animal_events,Visualizza cronologia eventi animale
 EV,edit_vet,Modifica dati veterinari
 UVD,upload_vet_document,Carica documenti dei veterinari
+BHA,browse_health_activity,Visualizza attività sanitarie
+CHA,create_health_activity,Aggiungi attività sanitaria
+EHA,edit_health_activity,Modifica attività sanitaria
+DHA,delete_health_activity,Elimina attività sanitaria

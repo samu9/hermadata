@@ -13,6 +13,7 @@ from hermadata.routers import (
     animal_router,
     breed_router,
     document_router,
+    health_activity_router,
     race_router,
     structure_router,
     therapy_router,
@@ -56,6 +57,7 @@ def build_app():
     app.include_router(vet_router.router)
     app.include_router(user_router.router)
     app.include_router(structure_router.router)
+    app.include_router(health_activity_router.router)
     app.include_router(therapy_router.router)
     app.include_router(reminders_router)
 
