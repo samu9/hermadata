@@ -1638,12 +1638,14 @@ class SQLAnimalRepository(SQLBaseRepository):
 
             result_map[animal_id].animal_days += delta.days
 
-        result = AnimalDaysResult(
+        city_name = self.session.scalar(
+            select(Comune.name).where(Comune.id == query.city_code)
+        )
+        return AnimalDaysResult(
             total_days=sum(r.animal_days for r in result_map.values()),
             items=list(result_map.values()),
+            city_name=city_name,
         )
-
-        return result
 
     def count_animal_entries(
         self, query: AnimalEntriesQuery

@@ -1,8 +1,10 @@
 from datetime import date, datetime, timedelta
+from io import BytesIO
 
 import pytest
 from fastapi.encoders import jsonable_encoder
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -707,22 +709,31 @@ def test_animal_reports_require_race_ids(app: TestClient, report, race_ids):
     )
 
 
+@pytest.mark.parametrize(
+    ("city_code", "city_label"),
+    [("H501", "Roma"), ("ZZZZ", "Codice ZZZZ")],
+)
 def test_get_animal_days_report(
     app: TestClient,
     empty_db,
+    city_code,
+    city_label,
 ):
-    from datetime import date
     result = app.get(
         "/animal/days/report",
         params={
             "race_ids": ["C", "G"],
             "from_date": "2024-01-01",
             "to_date": "2024-12-31",
-            "city_code": "H501",
+            "city_code": city_code,
         },
     )
 
     assert result.status_code == 200
+    sheet = load_workbook(BytesIO(result.content)).active
+    assert sheet["B1"].value == city_label
+    assert sheet["B2"].value == "dal 01/01/2024 al 31/12/2024"
+    assert sheet["C6"].value == 0
 
 
 def test_get_animal_entries_report(app: TestClient, empty_db):
