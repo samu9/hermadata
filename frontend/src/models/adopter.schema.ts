@@ -1,8 +1,10 @@
+import { format } from "date-fns"
 import { z } from "zod"
 import {
     createPaginatedResponseSchema,
     paginationQuerySchema,
 } from "./pagination.schema"
+import { dateFromString } from "./validators"
 
 export const newAdopterSchema = z.object({
     name: z.string().trim().min(1),
@@ -12,6 +14,15 @@ export const newAdopterSchema = z.object({
     phone: z.string().trim().min(9),
     document_type: z.string().trim().length(2),
     document_number: z.string().trim(),
+    document_release_date: dateFromString
+        .transform((date) => (date ? format(date, "yyyy-MM-dd") : null))
+        .optional(),
+    document_issuer: z
+        .string()
+        .trim()
+        .max(255)
+        .nullish()
+        .transform((issuer) => (issuer === "" ? null : issuer)),
 })
 
 export type NewAdopter = z.infer<typeof newAdopterSchema>

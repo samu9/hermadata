@@ -79,11 +79,15 @@ describe('adopterSchema', () => {
       phone: '3331234567',
       document_type: 'CI',
       document_number: 'AB123456',
+      document_release_date: '2022-01-09',
+      document_issuer: 'Comune di Roma',
     }
     const result = adopterSchema.parse(raw)
     expect(result.id).toBe(1)
     expect(result.name).toBe('Mario')
     expect(result.fiscal_code).toBe('RSSMRA80A01H501Z')
+    expect(result.document_release_date).toBe('2022-01-09')
+    expect(result.document_issuer).toBe('Comune di Roma')
   })
 })
 
@@ -97,9 +101,18 @@ describe('newAdopterSchema', () => {
       phone: '3339876543',
       document_type: 'PA',
       document_number: 'CC987654',
+      document_release_date: new Date(2022, 0, 9),
+      document_issuer: ' Comune di Roma ',
     }
     const result = newAdopterSchema.parse(raw)
     expect(result.name).toBe('Luigi')
+    expect(result.document_issuer).toBe('Comune di Roma')
+    expect(newAdopterSchema.parse({ ...raw, document_issuer: '' }).document_issuer).toBeNull()
+    expect(result.document_release_date).toBe('2022-01-09')
+    expect(
+      newAdopterSchema.parse({ ...raw, document_release_date: null })
+        .document_release_date,
+    ).toBeNull()
   })
 
   it('trims leading and trailing whitespace from adopter fields', () => {
