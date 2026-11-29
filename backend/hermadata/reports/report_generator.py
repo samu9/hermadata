@@ -346,6 +346,7 @@ class AdopterVariables(BaseModel):
     fiscal_code: NullableString
     document_type: NullableString
     document_number: NullableString
+    document_release_date: NullableDate
 
     @field_validator("document_type", mode="before")
     @classmethod

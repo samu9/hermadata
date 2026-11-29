@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 from fastapi.encoders import jsonable_encoder
@@ -27,6 +28,7 @@ def test_new_adopter(
         fiscal_code="RSSMRA80A01H501U",
         document_type=IDDocumentType(document_type),
         document_number="AA12345BB",
+        document_release_date=date(2022, 1, 9),
         residence_city_code="H501",
         phone="123456789",
     )
@@ -43,6 +45,7 @@ def test_new_adopter(
     assert parsed.fiscal_code == data.fiscal_code.upper()
     assert content["document_type"] == document_type
     assert parsed.document_number == data.document_number
+    assert content["document_release_date"] == "2022-01-09"
 
     stored = db_session.execute(
         select(Adopter).where(Adopter.id == parsed.id)
@@ -52,6 +55,22 @@ def test_new_adopter(
     assert stored.surname == data.surname.upper()
     assert stored.document_type == document_type
     assert stored.document_number == data.document_number
+    assert stored.document_release_date == data.document_release_date
+
+    url = f"/adopter/{parsed.id}"
+    response = app.get(url)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] == "2022-01-09"
+
+    del json_data["document_release_date"]
+    response = app.put(url, json=json_data)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] == "2022-01-09"
+
+    json_data["document_release_date"] = None
+    response = app.put(url, json=json_data)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] is None
 
 
 def test_search_adopter(

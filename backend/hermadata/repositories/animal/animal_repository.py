@@ -2038,6 +2038,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                 Adopter.phone,
                 Adopter.document_type,
                 Adopter.document_number,
+                Adopter.document_release_date,
             )
             .join(
                 comune_residence,

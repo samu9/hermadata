@@ -183,6 +183,7 @@ def test_variation_report(
             birth_date=date(1979, 2, 3),
             document_type=document_type,
             document_number="AA12345BB",
+            document_release_date=date(2022, 1, 9),
         ),
         variation_type=ExitType.custody,
     )
@@ -194,10 +195,13 @@ def test_variation_report(
         update={"variation_type": ExitType.return_}
     )
     template = jinja_env.get_template("variation.jinja")
+    document = (
+        f"Documento ({document_label}) n. AA12345BB, Data emissione 09/01/2022"
+    )
     html = template.render(**return_variables.model_dump())
     assert "stato restituito al Sig." in html
     assert "stato restituito dal Sig." not in html
-    assert f"Documento ({document_label}) n. AA12345BB" in html
+    assert document in html
     assert "proprietario del cane" in html
     assert "il suddetto cane è" in html
     assert "iscritto all'Anagrafe Animali d'Affezione" in html
@@ -209,7 +213,16 @@ def test_variation_report(
         template.render(**temporary_variables.model_dump()).split()
     )
     assert "stato affidato temporaneamente al Sig. Rossi Mario" in html
-    assert f"Documento ({document_label}) n. AA12345BB" in html
+    for exit_type in (
+        ExitType.custody,
+        ExitType.adoption,
+        ExitType.temporary_adoption,
+    ):
+        exit_variables = variables.model_copy(
+            update={"variation_type": exit_type}
+        )
+        html = template.render(**exit_variables.model_dump())
+        assert document in html
 
     cat_variables = return_variables.model_copy(
         update={
@@ -272,6 +285,7 @@ def test_adoption_report(
             phone="123456789",
             document_type=document_type,
             document_number="PT9876543",
+            document_release_date=date(2022, 1, 9),
         ),
         exit_date=datetime.now().date(),
         notes="Test",
@@ -286,17 +300,21 @@ def test_adoption_report(
 
     template = jinja_env.get_template("adoption.jinja")
     html = template.render(**variables.model_dump())
-    assert f"Documento ({document_label}) n. PT9876543" in html
+    assert (
+        f"Documento ({document_label}) n. PT9876543, Data emissione 09/01/2022"
+        in html
+    )
 
     no_type_adopter = variables.adopter.model_copy(
-        update={"document_type": ""}
+        update={"document_type": "", "document_release_date": None}
     )
     html_no_type = template.render(
         **variables.model_copy(
             update={"adopter": no_type_adopter}
         ).model_dump()
     )
-    assert "Documento n. PT9876543" in html_no_type
+    assert "Documento n. PT9876543 tel." in html_no_type
+    assert "Data emissione" not in html_no_type
 
 
 def test_models():

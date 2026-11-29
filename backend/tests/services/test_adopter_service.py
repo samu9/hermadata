@@ -163,17 +163,13 @@ def test_create_adopter_historical_italian_municipality(
     assert city.provincia == "PT"
 
 
-def test_update_adopter_marks_adoption_documents_dirty(
+def test_update_adopter_marks_rendered_documents_dirty(
     adopter_service: AdopterService,
     animal_service: AnimalService,
     make_animal: Callable[[NewAnimalModel], int],
     complete_animal_data: Callable[[int], None],
 ):
-    """Editing an adopter flags its rendered adoption (AD) documents dirty.
-
-    Non-adoption rendered documents on the same entry (e.g. the variation
-    report) must stay clean, since they don't embed adopter data.
-    """
+    """Editing an adopter flags both documents that embed their data."""
     adopter = adopter_service.create(
         NewAdopterRequest(
             name="Mario",
@@ -229,8 +225,9 @@ def test_update_adopter_marks_adoption_documents_dirty(
             .all()
         )
 
-    ad_before = dirty_flags(DocKindCode.adozione.value)
-    assert ad_before and all(not d for d in ad_before)
+    document_kinds = (DocKindCode.adozione, DocKindCode.variazione)
+    for kind in document_kinds:
+        assert dirty_flags(kind.value) == [False]
 
     adopter_service.update(
         adopter.id,
@@ -242,6 +239,7 @@ def test_update_adopter_marks_adoption_documents_dirty(
             phone="3339999999",
             document_type="id",
             document_number="AR7654321",
+            document_release_date=date(2022, 1, 9),
         ),
     )
 
@@ -250,6 +248,11 @@ def test_update_adopter_marks_adoption_documents_dirty(
     assert updated.name == "LUIGI"
     assert updated.phone == "3339999999"
 
-    # Adoption document flagged dirty; variation document left clean.
-    assert all(dirty_flags(DocKindCode.adozione.value))
-    assert all(not d for d in dirty_flags(DocKindCode.variazione.value))
+    for kind in document_kinds:
+        assert dirty_flags(kind.value) == [True]
+
+    repository = animal_service.animal_repository
+    adoption = repository.get_adoption_report_variables(animal_id)
+    variation = repository.get_variation_report_variables(animal_id)
+    assert adoption.adopter.document_release_date == date(2022, 1, 9)
+    assert variation.adopter.document_release_date == date(2022, 1, 9)

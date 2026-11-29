@@ -8,6 +8,7 @@ import { Adopter, NewAdopter, newAdopterSchema } from "../../models/adopter.sche
 import { toastService } from "../../services/toast"
 import ControlledCityPicker from "../forms/city/ControlledCityPicker"
 import ControlledDropdown from "../forms/ControlledDropdown"
+import ControlledInputDate from "../forms/ControlledInputDate"
 import ControlledInputText from "../forms/ControlledInputText"
 
 type Props = {
@@ -25,6 +26,7 @@ const EditAdopterForm = ({ adopter }: Props) => {
             phone: adopter.phone,
             document_type: adopter.document_type ?? undefined,
             document_number: adopter.document_number ?? undefined,
+            document_release_date: adopter.document_release_date ?? null,
         },
     })
     const queryClient = useQueryClient()
@@ -114,11 +116,18 @@ const EditAdopterForm = ({ adopter }: Props) => {
                                 className="w-64"
                             />
                         </div>
-                        <ControlledInputText
-                            fieldName="phone"
-                            label="Telefono"
-                            className="w-64"
-                        />
+                        <div className="flex flex-col sm:flex-row gap-2 w-full">
+                            <ControlledInputDate
+                                fieldName="document_release_date"
+                                label="Data emissione"
+                                className="w-64"
+                            />
+                            <ControlledInputText
+                                fieldName="phone"
+                                label="Telefono"
+                                className="w-64"
+                            />
+                        </div>
                     </div>
                     <div className="mt-4">
                         <Button

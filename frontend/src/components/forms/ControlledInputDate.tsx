@@ -1,4 +1,4 @@
-import { InputText } from "primereact/inputtext"
+import { parseISO } from "date-fns"
 import { classNames } from "primereact/utils"
 import { Controller, FieldValues, Path, useFormContext } from "react-hook-form"
 import { InputLabel } from "../typography"
@@ -37,7 +37,11 @@ const ControlledInputDate = <T extends FieldValues>(props: Props<T>) => {
                         </InputLabel>
                         <Calendar
                             inputId={field.name}
-                            value={field.value ? new Date(field.value) : null}
+                            value={
+                                typeof field.value === "string"
+                                    ? parseISO(field.value)
+                                    : field.value ?? null
+                            }
                             onChange={field.onChange}
                             dateFormat="dd/mm/yy"
                             className="w-full"

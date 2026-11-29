@@ -11,6 +11,7 @@ from hermadata.database.models import (
     Adoption,
     AnimalDocument,
     Comune,
+    Document,
     DocumentKind,
 )
 from hermadata.models import PaginationResult, SearchQuery
@@ -28,6 +29,7 @@ class NewAdopter(BaseModel):
     phone: Annotated[str, StringConstraints(pattern=r"[\d\+\. ]+")]
     document_type: IDDocumentType
     document_number: str
+    document_release_date: date | None = None
 
     model_config = ConfigDict(use_enum_values=True)
 
@@ -133,22 +135,22 @@ class SQLAdopterRepository(SQLBaseRepository):
     def update(self, id: int, data: NewAdopter) -> int:
         """Update an adopter and return the number of updated rows."""
         result = self.session.execute(
-            update(Adopter).where(Adopter.id == id).values(**data.model_dump())
+            update(Adopter)
+            .where(Adopter.id == id)
+            .values(**data.model_dump(exclude_unset=True))
         )
         self.session.flush()
         return result.rowcount
 
     def mark_adopter_documents_dirty(self, adopter_id: int) -> int:
-        """Flag the adopter's rendered adoption documents as stale (dirty).
-
-        Called after the adopter's data is edited. Adopter data is embedded
-        only in adoption (AD) documents, so we mark just those, scoped to the
-        entries where this adopter has a non-voided adoption.
-        """
-        adozione_kind_id = (
-            select(DocumentKind.id)
-            .where(DocumentKind.code == DocKindCode.adozione.value)
-            .scalar_subquery()
+        """Flag rendered adoption and variation PDFs linked to the adopter."""
+        adopter_document_kinds = select(DocumentKind.id).where(
+            DocumentKind.code.in_(
+                (DocKindCode.adozione.value, DocKindCode.variazione.value)
+            )
+        )
+        rendered_document_ids = select(Document.id).where(
+            Document.is_uploaded.is_(False)
         )
         entry_ids = (
             select(Adoption.animal_entry_id)
@@ -164,7 +166,8 @@ class SQLAdopterRepository(SQLBaseRepository):
                 AnimalDocument.animal_entry_id.in_(entry_ids),
                 AnimalDocument.deleted_at.is_(None),
                 AnimalDocument.dirty.is_(False),
-                AnimalDocument.document_kind_id == adozione_kind_id,
+                AnimalDocument.document_kind_id.in_(adopter_document_kinds),
+                AnimalDocument.document_id.in_(rendered_document_ids),
             )
             .values(dirty=True)
         )
