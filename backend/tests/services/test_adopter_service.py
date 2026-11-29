@@ -240,6 +240,7 @@ def test_update_adopter_marks_rendered_documents_dirty(
             document_type="id",
             document_number="AR7654321",
             document_release_date=date(2022, 1, 9),
+            document_issuer="Comune di Roma",
         ),
     )
 
@@ -256,3 +257,5 @@ def test_update_adopter_marks_rendered_documents_dirty(
     variation = repository.get_variation_report_variables(animal_id)
     assert adoption.adopter.document_release_date == date(2022, 1, 9)
     assert variation.adopter.document_release_date == date(2022, 1, 9)
+    assert adoption.adopter.document_issuer == "Comune di Roma"
+    assert variation.adopter.document_issuer == "Comune di Roma"

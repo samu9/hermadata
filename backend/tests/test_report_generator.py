@@ -184,6 +184,7 @@ def test_variation_report(
             document_type=document_type,
             document_number="AA12345BB",
             document_release_date=date(2022, 1, 9),
+            document_issuer="Comune di Roma",
         ),
         variation_type=ExitType.custody,
     )
@@ -197,6 +198,7 @@ def test_variation_report(
     template = jinja_env.get_template("variation.jinja")
     document = (
         f"Documento ({document_label}) n. AA12345BB, Data emissione 09/01/2022"
+        ", Ente emissione Comune di Roma"
     )
     html = template.render(**return_variables.model_dump())
     assert "stato restituito al Sig." in html
@@ -286,6 +288,7 @@ def test_adoption_report(
             document_type=document_type,
             document_number="PT9876543",
             document_release_date=date(2022, 1, 9),
+            document_issuer="Comune di Roma",
         ),
         exit_date=datetime.now().date(),
         notes="Test",
@@ -302,11 +305,15 @@ def test_adoption_report(
     html = template.render(**variables.model_dump())
     assert (
         f"Documento ({document_label}) n. PT9876543, Data emissione 09/01/2022"
-        in html
+        ", Ente emissione Comune di Roma" in html
     )
 
     no_type_adopter = variables.adopter.model_copy(
-        update={"document_type": "", "document_release_date": None}
+        update={
+            "document_type": "",
+            "document_release_date": None,
+            "document_issuer": None,
+        }
     )
     html_no_type = template.render(
         **variables.model_copy(
@@ -315,6 +322,7 @@ def test_adoption_report(
     )
     assert "Documento n. PT9876543 tel." in html_no_type
     assert "Data emissione" not in html_no_type
+    assert "Ente emissione" not in html_no_type
 
 
 def test_models():

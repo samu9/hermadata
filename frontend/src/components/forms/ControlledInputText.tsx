@@ -7,6 +7,7 @@ import { ControlledInputProps } from "./ControlledInputProps"
 type Props<T extends FieldValues> = ControlledInputProps<T> & {
     label: string
     uppercase?: boolean
+    maxLength?: number
 }
 
 const ControlledInputText = <T extends FieldValues>(props: Props<T>) => {
@@ -39,6 +40,7 @@ const ControlledInputText = <T extends FieldValues>(props: Props<T>) => {
                         </InputLabel>
                         <InputText
                             id={field.name}
+                            maxLength={props.maxLength}
                             className={classNames("p-inputtext-sm w-full", {
                                 "p-invalid": fieldState.error,
                                 uppercase: props.uppercase,

@@ -30,6 +30,12 @@ class NewAdopter(BaseModel):
     document_type: IDDocumentType
     document_number: str
     document_release_date: date | None = None
+    document_issuer: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, max_length=255)
+        ]
+        | None
+    ) = None
 
     model_config = ConfigDict(use_enum_values=True)
 

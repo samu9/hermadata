@@ -17,6 +17,12 @@ export const newAdopterSchema = z.object({
     document_release_date: dateFromString
         .transform((date) => (date ? format(date, "yyyy-MM-dd") : null))
         .optional(),
+    document_issuer: z
+        .string()
+        .trim()
+        .max(255)
+        .nullish()
+        .transform((issuer) => (issuer === "" ? null : issuer)),
 })
 
 export type NewAdopter = z.infer<typeof newAdopterSchema>

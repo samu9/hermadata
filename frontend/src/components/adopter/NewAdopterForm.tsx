@@ -118,11 +118,17 @@ const NewAdopterForm = (props: Props) => {
                                 className="w-full sm:w-64"
                             />
                             <ControlledInputText
-                                fieldName="phone"
-                                label="Telefono"
+                                fieldName="document_issuer"
+                                label="Ente emissione"
+                                maxLength={255}
                                 className="w-full sm:w-64"
                             />
                         </div>
+                        <ControlledInputText
+                            fieldName="phone"
+                            label="Telefono"
+                            className="w-full sm:w-64"
+                        />
                     </div>
                     <div className="mt-4">
                         <Button

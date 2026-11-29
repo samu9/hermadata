@@ -27,6 +27,7 @@ const EditAdopterForm = ({ adopter }: Props) => {
             document_type: adopter.document_type ?? undefined,
             document_number: adopter.document_number ?? undefined,
             document_release_date: adopter.document_release_date ?? null,
+            document_issuer: adopter.document_issuer ?? "",
         },
     })
     const queryClient = useQueryClient()
@@ -123,11 +124,17 @@ const EditAdopterForm = ({ adopter }: Props) => {
                                 className="w-64"
                             />
                             <ControlledInputText
-                                fieldName="phone"
-                                label="Telefono"
+                                fieldName="document_issuer"
+                                label="Ente emissione"
+                                maxLength={255}
                                 className="w-64"
                             />
                         </div>
+                        <ControlledInputText
+                            fieldName="phone"
+                            label="Telefono"
+                            className="w-64"
+                        />
                     </div>
                     <div className="mt-4">
                         <Button
