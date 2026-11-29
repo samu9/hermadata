@@ -481,6 +481,7 @@ class AnimalDaysItem(BaseModel):
 class AnimalDaysResult(BaseModel):
     items: list[AnimalDaysItem]
     total_days: int
+    city_name: str | None = None
 
 
 class AnimalReportBaseItem(BaseModel):

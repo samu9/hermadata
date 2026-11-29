@@ -548,12 +548,22 @@ class ReportGenerator:
         wb = openpyxl.Workbook()
 
         ws = wb.active
+        ws.append(["Comune", data.city_name or f"Codice {query.city_code}"])
+        ws.append(
+            [
+                "Periodo",
+                f"dal {transform_date_to_string(query.from_date)}"
+                f" al {transform_date_to_string(query.to_date)}",
+            ]
+        )
+        ws.append([])
         ws.append(["Nome", "Chip", "Giorni"])
         for d in data.items:
             ws.append([d.animal_name, d.animal_chip_code, d.animal_days])
 
         ws.append([])
         ws.append(["Totale", "", data.total_days])
+        _autofit(ws)
 
         filename = (
             f"giorni_cane{query.from_date.strftime('%Y-%m-%d')}"
