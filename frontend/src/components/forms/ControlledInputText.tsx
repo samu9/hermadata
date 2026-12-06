@@ -3,20 +3,18 @@ import { classNames } from "primereact/utils"
 import { Controller, FieldValues, useFormContext } from "react-hook-form"
 import { InputLabel } from "../typography"
 import { ControlledInputProps } from "./ControlledInputProps"
+import FieldError from "./FieldError"
 
 type Props<T extends FieldValues> = ControlledInputProps<T> & {
     label: string
     uppercase?: boolean
+    maxLength?: number
 }
 
 const ControlledInputText = <T extends FieldValues>(props: Props<T>) => {
     const form = useFormContext<T>()
 
-    const {
-        control,
-        formState: { errors },
-        register,
-    } = form
+    const { control, register } = form
     return (
         <Controller
             name={props.fieldName}
@@ -39,6 +37,7 @@ const ControlledInputText = <T extends FieldValues>(props: Props<T>) => {
                         </InputLabel>
                         <InputText
                             id={field.name}
+                            maxLength={props.maxLength}
                             className={classNames("p-inputtext-sm w-full", {
                                 "p-invalid": fieldState.error,
                                 uppercase: props.uppercase,
@@ -49,11 +48,7 @@ const ControlledInputText = <T extends FieldValues>(props: Props<T>) => {
                             })}
                             disabled={props.disabled}
                         />
-                        {errors.name && (
-                            <span className="text-xs text-red-500">
-                                {errors.name.message?.toString()}
-                            </span>
-                        )}
+                        <FieldError error={fieldState.error} />
                     </div>
                     {/* {getFormErrorMessage(field.name)} */}
                 </>

@@ -1,4 +1,5 @@
 import json
+from datetime import date
 
 import pytest
 from fastapi.encoders import jsonable_encoder
@@ -27,6 +28,8 @@ def test_new_adopter(
         fiscal_code="RSSMRA80A01H501U",
         document_type=IDDocumentType(document_type),
         document_number="AA12345BB",
+        document_release_date=date(2022, 1, 9),
+        document_issuer="Comune di Roma",
         residence_city_code="H501",
         phone="123456789",
     )
@@ -43,6 +46,7 @@ def test_new_adopter(
     assert parsed.fiscal_code == data.fiscal_code.upper()
     assert content["document_type"] == document_type
     assert parsed.document_number == data.document_number
+    assert content["document_release_date"] == "2022-01-09"
 
     stored = db_session.execute(
         select(Adopter).where(Adopter.id == parsed.id)
@@ -52,6 +56,33 @@ def test_new_adopter(
     assert stored.surname == data.surname.upper()
     assert stored.document_type == document_type
     assert stored.document_number == data.document_number
+    assert stored.document_release_date == data.document_release_date
+    assert stored.document_issuer == "Comune di Roma"
+
+    url = f"/adopter/{parsed.id}"
+    response = app.get(url)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] == "2022-01-09"
+    assert response.json()["document_issuer"] == "Comune di Roma"
+
+    del json_data["document_release_date"]
+    del json_data["document_issuer"]
+    response = app.put(url, json=json_data)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] == "2022-01-09"
+    assert response.json()["document_issuer"] == "Comune di Roma"
+
+    json_data["document_release_date"] = None
+    json_data["document_issuer"] = " Questura di Lucca "
+    response = app.put(url, json=json_data)
+    assert response.status_code == 200
+    assert response.json()["document_release_date"] is None
+    assert response.json()["document_issuer"] == "Questura di Lucca"
+
+    json_data["document_issuer"] = None
+    response = app.put(url, json=json_data)
+    assert response.status_code == 200
+    assert response.json()["document_issuer"] is None
 
 
 def test_search_adopter(

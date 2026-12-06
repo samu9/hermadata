@@ -12,6 +12,7 @@ import {
 import { ID_DOCUMENT_TYPE_OPTIONS } from "../../constants"
 import ControlledCityPicker from "../forms/city/ControlledCityPicker"
 import ControlledDropdown from "../forms/ControlledDropdown"
+import ControlledInputDate from "../forms/ControlledInputDate"
 import ControlledInputText from "../forms/ControlledInputText"
 
 type Props = {
@@ -21,6 +22,7 @@ type Props = {
 const NewAdopterForm = (props: Props) => {
     const form = useForm<NewAdopter>({
         resolver: zodResolver(newAdopterSchema),
+        defaultValues: { document_release_date: null },
     })
     const queryClient = useQueryClient()
 
@@ -103,6 +105,19 @@ const NewAdopterForm = (props: Props) => {
                             <ControlledInputText
                                 fieldName="document_number"
                                 label="Numero documento"
+                                className="w-full sm:w-64"
+                            />
+                        </div>
+                        <div className="flex flex-col sm:flex-row gap-2 w-full">
+                            <ControlledInputDate
+                                fieldName="document_release_date"
+                                label="Data emissione"
+                                className="w-full sm:w-64"
+                            />
+                            <ControlledInputText
+                                fieldName="document_issuer"
+                                label="Ente emissione"
+                                maxLength={255}
                                 className="w-full sm:w-64"
                             />
                         </div>
