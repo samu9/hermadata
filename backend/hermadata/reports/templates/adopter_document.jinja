@@ -1,1 +1,5 @@
-Documento{% if adopter.document_type %} ({{ adopter.document_type }}){% endif %} n. {{ adopter.document_number }}{% if adopter.document_release_date %}, Data emissione {{ adopter.document_release_date }}{% endif %}{% if adopter.document_issuer %}, Ente emissione {{ adopter.document_issuer }}{% endif %}
+{#- Identity document clause, e.g. "documento Carta di identità n. AA123, rilasciato il 09/01/2022 da Comune di Roma". Empty when there is no document. -#}
+{%- if adopter.document_type or adopter.document_number -%}
+documento{% if adopter.document_type %} {{ adopter.document_type }}{% endif %}{% if adopter.document_number %} n. {{ adopter.document_number }}{% endif %}
+{%- if adopter.document_release_date or adopter.document_issuer %}, rilasciato{% if adopter.document_release_date %} il {{ adopter.document_release_date }}{% endif %}{% if adopter.document_issuer %} da {{ adopter.document_issuer }}{% endif %}{% endif %}
+{%- endif -%}

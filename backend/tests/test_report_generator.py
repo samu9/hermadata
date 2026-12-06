@@ -197,8 +197,8 @@ def test_variation_report(
     )
     template = jinja_env.get_template("variation.jinja")
     document = (
-        f"Documento ({document_label}) n. AA12345BB, Data emissione 09/01/2022"
-        ", Ente emissione Comune di Roma"
+        f"documento {document_label} n. AA12345BB, rilasciato il 09/01/2022"
+        " da Comune di Roma"
     )
     html = template.render(**return_variables.model_dump())
     assert "stato restituito al Sig." in html
@@ -304,8 +304,8 @@ def test_adoption_report(
     template = jinja_env.get_template("adoption.jinja")
     html = template.render(**variables.model_dump())
     assert (
-        f"Documento ({document_label}) n. PT9876543, Data emissione 09/01/2022"
-        ", Ente emissione Comune di Roma" in html
+        f"documento {document_label} n. PT9876543, rilasciato il 09/01/2022"
+        " da Comune di Roma, tel. 123456789," in html
     )
 
     no_type_adopter = variables.adopter.model_copy(
@@ -320,9 +320,8 @@ def test_adoption_report(
             update={"adopter": no_type_adopter}
         ).model_dump()
     )
-    assert "Documento n. PT9876543 tel." in html_no_type
-    assert "Data emissione" not in html_no_type
-    assert "Ente emissione" not in html_no_type
+    assert "documento n. PT9876543, tel. 123456789," in html_no_type
+    assert "rilasciato" not in html_no_type
 
 
 def test_models():
