@@ -1,9 +1,10 @@
 import { parseISO } from "date-fns"
 import { classNames } from "primereact/utils"
-import { Controller, FieldValues, Path, useFormContext } from "react-hook-form"
+import { Controller, FieldValues, useFormContext } from "react-hook-form"
 import { InputLabel } from "../typography"
 import { Calendar } from "primereact/calendar"
 import { ControlledInputProps } from "./ControlledInputProps"
+import FieldError from "./FieldError"
 
 type Props<T extends FieldValues> = ControlledInputProps<T> & {
     label: string
@@ -13,11 +14,7 @@ type Props<T extends FieldValues> = ControlledInputProps<T> & {
 const ControlledInputDate = <T extends FieldValues>(props: Props<T>) => {
     const form = useFormContext<T>()
 
-    const {
-        control,
-        formState: { errors },
-        register,
-    } = form
+    const { control } = form
     return (
         <Controller
             name={props.fieldName}
@@ -45,7 +42,11 @@ const ControlledInputDate = <T extends FieldValues>(props: Props<T>) => {
                             onChange={field.onChange}
                             dateFormat="dd/mm/yy"
                             className="w-full"
+                            inputClassName={classNames({
+                                "p-invalid": fieldState.error,
+                            })}
                         />
+                        <FieldError error={fieldState.error} />
                     </div>
                     {/* {getFormErrorMessage(field.name)} */}
                 </>

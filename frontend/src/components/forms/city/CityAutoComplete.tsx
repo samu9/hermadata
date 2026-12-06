@@ -7,6 +7,7 @@ import { classNames } from "primereact/utils"
 import { ReactNode, useEffect, useMemo, useState } from "react"
 import { findExactByName } from "../../../utils/citySearch"
 import { InputLabel } from "../../typography"
+import FieldError from "../FieldError"
 
 type Item = { id: string; name: string }
 
@@ -18,6 +19,8 @@ export type CityAutoCompleteProps = {
     className?: string
     disabled?: boolean
     placeholder?: string
+    /** Validation message; marks the input invalid */
+    error?: string
 }
 
 type Props<T extends Item> = CityAutoCompleteProps & {
@@ -91,8 +94,11 @@ const CityAutoComplete = <T extends Item>(props: Props<T>) => {
                 dropdown
                 delay={0}
                 className="w-full"
-                inputClassName="w-full"
+                inputClassName={classNames("w-full", {
+                    "p-invalid": props.error,
+                })}
             />
+            <FieldError error={props.error} />
         </div>
     )
 }

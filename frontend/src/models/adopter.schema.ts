@@ -6,14 +6,32 @@ import {
 } from "./pagination.schema"
 import { dateFromString } from "./validators"
 
+/** A required string whose missing/null value reads as `message`. */
+const requiredString = (message: string) =>
+    z.string({ required_error: message, invalid_type_error: message }).trim()
+
 export const newAdopterSchema = z.object({
-    name: z.string().trim().min(1),
-    surname: z.string().trim().min(1),
-    fiscal_code: z.string().trim().min(16).max(16),
-    residence_city_code: z.string().trim().min(4).max(4),
-    phone: z.string().trim().min(9),
-    document_type: z.string().trim().length(2),
-    document_number: z.string().trim(),
+    name: requiredString("Inserisci il nome").min(1, "Inserisci il nome"),
+    surname: requiredString("Inserisci il cognome").min(
+        1,
+        "Inserisci il cognome",
+    ),
+    fiscal_code: requiredString("Inserisci il codice fiscale").length(
+        16,
+        "Il codice fiscale deve avere 16 caratteri",
+    ),
+    residence_city_code: requiredString(
+        "Seleziona il comune di residenza",
+    ).length(4, "Seleziona il comune di residenza"),
+    phone: requiredString("Inserisci il telefono").min(
+        9,
+        "Il telefono deve avere almeno 9 cifre",
+    ),
+    document_type: requiredString("Seleziona il tipo di documento").length(
+        2,
+        "Seleziona il tipo di documento",
+    ),
+    document_number: requiredString("Inserisci il numero del documento"),
     document_release_date: dateFromString
         .transform((date) => (date ? format(date, "yyyy-MM-dd") : null))
         .optional(),
