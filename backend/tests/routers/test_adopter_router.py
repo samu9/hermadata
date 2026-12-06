@@ -15,7 +15,7 @@ from hermadata.repositories.adopter_repository import (
 from hermadata.services.adopter_service import NewAdopterRequest
 
 
-@pytest.mark.parametrize("document_type", ["id", "pa"])
+@pytest.mark.parametrize("document_type", ["id", "pa", "ps"])
 def test_new_adopter(
     app: TestClient,
     db_session: Session,

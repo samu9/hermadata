@@ -154,6 +154,7 @@ def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
     [
         (IDDocumentType.identity_card, "Carta di identità"),
         (IDDocumentType.passport, "Passaporto"),
+        (IDDocumentType.residence_permit, "Permesso di soggiorno"),
     ],
 )
 def test_variation_report(

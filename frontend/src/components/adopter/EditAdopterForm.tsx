@@ -6,6 +6,7 @@ import { useMutation, useQueryClient } from "react-query"
 import { apiService } from "../../main"
 import { Adopter, NewAdopter, newAdopterSchema } from "../../models/adopter.schema"
 import { toastService } from "../../services/toast"
+import { ID_DOCUMENT_TYPE_OPTIONS } from "../../constants"
 import ControlledCityPicker from "../forms/city/ControlledCityPicker"
 import ControlledDropdown from "../forms/ControlledDropdown"
 import ControlledInputText from "../forms/ControlledInputText"
@@ -100,11 +101,7 @@ const EditAdopterForm = ({ adopter }: Props) => {
                                 label="Tipo documento"
                                 optionLabel="name"
                                 optionValue="id"
-                                options={[
-                                    { name: "Carta di identità", id: "id" },
-                                    { name: "Patente di guida", id: "dl" },
-                                    { name: "Passaporto", id: "pa" },
-                                ]}
+                                options={ID_DOCUMENT_TYPE_OPTIONS}
                                 fieldName="document_type"
                                 className="w-64"
                             />
