@@ -21,6 +21,7 @@ from hermadata.constants import (
     ENTRY_TIED_DOC_KIND_CODES,
     EXIT_DOC_KIND_CODES,
     HEALTHCARE_STAGE_ENTRY_TYPES,
+    PRO_BONO_ENTRY_TYPES,
     RERENDERABLE_DOC_KIND_CODES,
     AnimalEvent,
     EntryType,
@@ -1601,6 +1602,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                     AnimalEntry.exit_date > query.from_date,
                 ),
                 AnimalEntry.origin_city_code == query.city_code,
+                AnimalEntry.entry_type.not_in(PRO_BONO_ENTRY_TYPES),
                 Animal.deleted_at.is_(None),
                 Animal.race_id.in_(query.race_ids),
             )
