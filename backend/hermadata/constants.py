@@ -162,12 +162,14 @@ class IDDocumentType(Enum):
     identity_card = "id"
     driving_licence = "dl"
     passport = "pa"
+    residence_permit = "ps"
 
 
 ID_DOCUMENT_TYPE_LABELS = {
     IDDocumentType.identity_card: "Carta di identità",
     IDDocumentType.driving_licence: "Patente di guida",
     IDDocumentType.passport: "Passaporto",
+    IDDocumentType.residence_permit: "Permesso di soggiorno",
 }
 
 
