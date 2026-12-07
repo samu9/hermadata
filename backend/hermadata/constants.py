@@ -71,6 +71,12 @@ HEALTHCARE_STAGE_ENTRY_TYPES = {
     EntryType.left_at_clinic,
     EntryType.liv,
     EntryType.left_at_gate,
+    EntryType.born_in_structure,
+}
+
+# Entry types whose animals always arrive without a chip
+WITHOUT_CHIP_ENTRY_TYPES = {
+    EntryType.born_in_structure,
 }
 
 

@@ -446,6 +446,31 @@ def test_count_days_same_day(
     assert days
 
 
+def test_born_in_structure_entry_goes_to_healthcare_without_chip(
+    db_session: Session, make_animal
+):
+    animal_id = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="H501",
+            entry_type=EntryType.born_in_structure,
+            structure_id=1,
+        )
+    )
+
+    animal = db_session.get(Animal, animal_id)
+    # Born in structure dogs start in the sanitary stage
+    assert animal.in_shelter_from is None
+
+    entry = db_session.execute(
+        select(AnimalEntry).where(
+            AnimalEntry.animal_id == animal_id,
+            AnimalEntry.current.is_(True),
+        )
+    ).scalar_one()
+    assert entry.without_chip is True
+
+
 def test_count_days_excludes_pro_bono_entries(
     animal_repository: SQLAnimalRepository, make_animal, complete_animal_data
 ):
@@ -480,8 +505,7 @@ def test_count_days_excludes_pro_bono_entries(
     complete_animal_data(rescue_id)
 
     assert (
-        animal_repository.count_animal_days(query).total_days
-        == baseline + 21
+        animal_repository.count_animal_days(query).total_days == baseline + 21
     )
 
 

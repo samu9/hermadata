@@ -23,6 +23,7 @@ from hermadata.constants import (
     HEALTHCARE_STAGE_ENTRY_TYPES,
     PRO_BONO_ENTRY_TYPES,
     RERENDERABLE_DOC_KIND_CODES,
+    WITHOUT_CHIP_ENTRY_TYPES,
     AnimalEvent,
     EntryType,
     ExitType,
@@ -286,7 +287,8 @@ class SQLAnimalRepository(SQLBaseRepository):
             animal=animal,
             entry_type=data.entry_type,
             origin_city_code=data.rescue_city_code,
-            without_chip=data.without_chip,
+            without_chip=data.without_chip
+            or data.entry_type in WITHOUT_CHIP_ENTRY_TYPES,
         )
         event_log = AnimalLog(
             animal=animal,
@@ -356,7 +358,8 @@ class SQLAnimalRepository(SQLBaseRepository):
             animal_id=animal_id,
             entry_type=data.entry_type,
             origin_city_code=data.rescue_city_code,
-            without_chip=data.without_chip,
+            without_chip=data.without_chip
+            or data.entry_type in WITHOUT_CHIP_ENTRY_TYPES,
         )
 
         self.session.add(new_entry)
