@@ -108,16 +108,28 @@ def upgrade() -> None:
         sa.column("description", sa.String),
         sa.column("category", sa.String),
     )
-    op.bulk_insert(
-        animal_event_type,
-        [
-            {
-                "code": "MV",
-                "description": "Spostamento a struttura",
-                "category": "structure",
-            },
-        ],
+    # On a fresh database the extract_animal_events migration already
+    # seeds MV from animal_events.csv: insert it only when missing.
+    exists = (
+        op.get_bind()
+        .execute(
+            sa.select(animal_event_type.c.code).where(
+                animal_event_type.c.code == "MV"
+            )
+        )
+        .first()
     )
+    if not exists:
+        op.bulk_insert(
+            animal_event_type,
+            [
+                {
+                    "code": "MV",
+                    "description": "Spostamento a struttura",
+                    "category": "structure",
+                },
+            ],
+        )
 
 
 def downgrade() -> None:
