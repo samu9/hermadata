@@ -71,7 +71,7 @@ def test_chip_assignment_report(
     assert pdf
 
 
-def test_animal_days_report(report_generator: ReportGenerator, test_settings):
+def test_animal_days_report(report_generator: ReportGenerator):
     data = AnimalDaysResult(
         items=[
             AnimalDaysItem(
@@ -81,6 +81,7 @@ def test_animal_days_report(report_generator: ReportGenerator, test_settings):
             )
         ],
         total_days=5,
+        city_name="Roma",
     )
     query = AnimalDaysQuery(
         race_ids=["C", "G"],
@@ -97,12 +98,16 @@ def test_animal_days_report(report_generator: ReportGenerator, test_settings):
         filename == f"giorni_cane{query.from_date.strftime('%Y-%m-%d')}"
         f"_{query.to_date.strftime('%Y-%m-%d')}.xlsx"
     )
-    with open(
-        test_settings.storage.disk.base_path + "/generated.xls", "wb"
-    ) as fp:
-        fp.write(report)
-
-    assert isinstance(report, bytes)
+    sheet = load_workbook(BytesIO(report)).active
+    assert list(sheet.values) == [
+        ("Comune", "Roma", None),
+        ("Periodo", "dal 01/01/2023 al 01/02/2023", None),
+        (None, None, None),
+        ("Nome", "Chip", "Giorni"),
+        ("Test", "123.123.123.123.123", 5),
+        (None, None, None),
+        ("Totale", None, 5),
+    ]
 
 
 def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
