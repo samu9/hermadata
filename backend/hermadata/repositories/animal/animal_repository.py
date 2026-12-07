@@ -21,7 +21,9 @@ from hermadata.constants import (
     ENTRY_TIED_DOC_KIND_CODES,
     EXIT_DOC_KIND_CODES,
     HEALTHCARE_STAGE_ENTRY_TYPES,
+    PRO_BONO_ENTRY_TYPES,
     RERENDERABLE_DOC_KIND_CODES,
+    WITHOUT_CHIP_ENTRY_TYPES,
     AnimalEvent,
     EntryType,
     ExitType,
@@ -285,7 +287,8 @@ class SQLAnimalRepository(SQLBaseRepository):
             animal=animal,
             entry_type=data.entry_type,
             origin_city_code=data.rescue_city_code,
-            without_chip=data.without_chip,
+            without_chip=data.without_chip
+            or data.entry_type in WITHOUT_CHIP_ENTRY_TYPES,
         )
         event_log = AnimalLog(
             animal=animal,
@@ -355,7 +358,8 @@ class SQLAnimalRepository(SQLBaseRepository):
             animal_id=animal_id,
             entry_type=data.entry_type,
             origin_city_code=data.rescue_city_code,
-            without_chip=data.without_chip,
+            without_chip=data.without_chip
+            or data.entry_type in WITHOUT_CHIP_ENTRY_TYPES,
         )
 
         self.session.add(new_entry)
@@ -1601,6 +1605,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                     AnimalEntry.exit_date > query.from_date,
                 ),
                 AnimalEntry.origin_city_code == query.city_code,
+                AnimalEntry.entry_type.not_in(PRO_BONO_ENTRY_TYPES),
                 Animal.deleted_at.is_(None),
                 Animal.race_id.in_(query.race_ids),
             )
@@ -2040,6 +2045,8 @@ class SQLAnimalRepository(SQLBaseRepository):
                 Adopter.phone,
                 Adopter.document_type,
                 Adopter.document_number,
+                Adopter.document_release_date,
+                Adopter.document_issuer,
             )
             .join(
                 comune_residence,

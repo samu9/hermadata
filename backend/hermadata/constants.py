@@ -37,6 +37,9 @@ class EntryType(str, Enum):
     other_structure_surrender = "O"
     rientro = "N"
     left_at_clinic = "L"
+    born_in_structure = "B"
+    liv = "V"
+    left_at_gate = "G"
 
 
 ENTRY_TYPE_LABELS = {
@@ -48,6 +51,15 @@ ENTRY_TYPE_LABELS = {
     EntryType.other_structure_surrender: "Cessione da altra struttura",
     EntryType.rientro: "Rientro",
     EntryType.left_at_clinic: "Lasciato in clinica",
+    EntryType.born_in_structure: "Nato in struttura",
+    EntryType.liv: "LIV",
+    EntryType.left_at_gate: "Lasciato al cancello",
+}
+
+# Pro bono entry types: not accounted to any municipality, so they are
+# excluded from the "giorni cane" (animal days) report
+PRO_BONO_ENTRY_TYPES = {
+    EntryType.liv,
 }
 
 # Entry types that should set in_shelter_from date
@@ -57,6 +69,14 @@ HEALTHCARE_STAGE_ENTRY_TYPES = {
     EntryType.private_surrender,
     EntryType.quitclaim,
     EntryType.left_at_clinic,
+    EntryType.liv,
+    EntryType.left_at_gate,
+    EntryType.born_in_structure,
+}
+
+# Entry types whose animals always arrive without a chip
+WITHOUT_CHIP_ENTRY_TYPES = {
+    EntryType.born_in_structure,
 }
 
 
@@ -162,12 +182,14 @@ class IDDocumentType(Enum):
     identity_card = "id"
     driving_licence = "dl"
     passport = "pa"
+    residence_permit = "ps"
 
 
 ID_DOCUMENT_TYPE_LABELS = {
     IDDocumentType.identity_card: "Carta di identità",
     IDDocumentType.driving_licence: "Patente di guida",
     IDDocumentType.passport: "Passaporto",
+    IDDocumentType.residence_permit: "Permesso di soggiorno",
 }
 
 

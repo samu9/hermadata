@@ -56,3 +56,11 @@ export const REQUIRED_EXIT_FIELDS_LABELS: Record<string, string> = {
     size: "Taglia",
     entry_date: "Data ingresso",
 }
+
+// Adopter identity document types. Mirrors IDDocumentType in the backend.
+export const ID_DOCUMENT_TYPE_OPTIONS = [
+    { name: "Carta di identità", id: "id" },
+    { name: "Patente di guida", id: "dl" },
+    { name: "Passaporto", id: "pa" },
+    { name: "Permesso di soggiorno", id: "ps" },
+]

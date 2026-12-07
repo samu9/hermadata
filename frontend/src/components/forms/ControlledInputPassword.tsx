@@ -3,6 +3,7 @@ import { classNames } from "primereact/utils"
 import { Controller, FieldValues, useFormContext } from "react-hook-form"
 import { InputLabel } from "../typography"
 import { ControlledInputProps } from "./ControlledInputProps"
+import FieldError from "./FieldError"
 import { useEffect } from "react"
 import { InputText } from "primereact/inputtext"
 
@@ -13,12 +14,7 @@ type Props<T extends FieldValues> = ControlledInputProps<T> & {
 const ControlledInputPassword = <T extends FieldValues>(props: Props<T>) => {
     const form = useFormContext<T>()
 
-    const {
-        control,
-        formState: { errors },
-        register,
-        getValues,
-    } = form
+    const { control, register, getValues } = form
     useEffect(() => {
         console.log(getValues())
     }, [getValues()])
@@ -52,11 +48,7 @@ const ControlledInputPassword = <T extends FieldValues>(props: Props<T>) => {
                             disabled={props.disabled}
                         />
 
-                        {errors.name && (
-                            <span className="text-xs text-red-500">
-                                {errors.name.message?.toString()}
-                            </span>
-                        )}
+                        <FieldError error={fieldState.error} />
                     </div>
                     {/* {getFormErrorMessage(field.name)} */}
                 </>

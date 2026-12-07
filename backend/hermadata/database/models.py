@@ -247,6 +247,7 @@ class Adopter(Base):
     document_type: Mapped[str] = mapped_column(String(3), nullable=True)
     document_number: Mapped[str] = mapped_column(String(20), nullable=True)
     document_release_date: Mapped[Date] = mapped_column(Date(), nullable=True)
+    document_issuer: Mapped[str | None] = mapped_column(String(255))
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(), server_default=func.now()

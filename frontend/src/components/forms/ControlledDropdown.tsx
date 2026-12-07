@@ -3,6 +3,7 @@ import { classNames } from "primereact/utils"
 import { Controller, FieldValues, Path, useFormContext } from "react-hook-form"
 import { InputLabel } from "../typography"
 import { ControlledInputProps } from "./ControlledInputProps"
+import FieldError from "./FieldError"
 
 type Props<T extends FieldValues, X> = ControlledInputProps<T> & {
     label: string
@@ -47,8 +48,11 @@ const ControlledDropdown = <T extends FieldValues, X>(props: Props<T, X>) => {
                             emptyMessage="Nessun risultato"
                             optionValue={props.optionValue}
                             placeholder={props.placeholder}
-                            className="w-full"
+                            className={classNames("w-full", {
+                                "p-invalid": fieldState.error,
+                            })}
                         />
+                        <FieldError error={fieldState.error} />
                     </div>
                     {/* {getFormErrorMessage(field.name)} */}
                 </>

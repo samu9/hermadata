@@ -16,6 +16,8 @@ export type CityPickerProps = {
     /** Only allow these comuni, and hide the provincia field */
     allowedCodes?: string[] | null
     id?: string
+    /** Validation message, shown on the comune field */
+    error?: string
 }
 
 /**
@@ -65,6 +67,7 @@ const CityPicker = (props: CityPickerProps) => {
                 allowedCodes={props.allowedCodes}
                 className={props.fieldClassName}
                 disabled={props.disabled}
+                error={props.error}
             />
         </>
     )

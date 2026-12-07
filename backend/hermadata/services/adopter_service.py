@@ -29,6 +29,13 @@ class NewAdopterRequest(BaseModel):
     phone: Annotated[str, StringConstraints(pattern=r"[\d\+\. ]+")]
     document_type: IDDocumentType
     document_number: str
+    document_release_date: date | None = None
+    document_issuer: (
+        Annotated[
+            str, StringConstraints(strip_whitespace=True, max_length=255)
+        ]
+        | None
+    ) = None
 
 
 class CompleteNewAdopter(NewAdopterRequest):
@@ -135,7 +142,7 @@ class AdopterService:
             )
 
         return NewAdopter(
-            **data.model_dump(),
+            **data.model_dump(exclude_unset=True),
             birth_city_code=validated_birth_city_code,
             birth_date=birth_date,
         )
@@ -147,11 +154,7 @@ class AdopterService:
         return self.adopter_repository.create(repo_data)
 
     def update(self, adopter_id: int, data: NewAdopterRequest) -> AdopterModel:
-        """Update an adopter and flag its adoption documents as stale.
-
-        Adopter data is embedded in rendered adoption documents, so editing it
-        marks the linked (non-voided) adoption documents dirty for re-render.
-        """
+        """Update an adopter and flag its rendered documents as stale."""
         repo_data = self._build_repo_adopter(data)
 
         self.adopter_repository.update(adopter_id, repo_data)
