@@ -446,6 +446,69 @@ def test_count_days_same_day(
     assert days
 
 
+def test_born_in_structure_entry_goes_to_healthcare_without_chip(
+    db_session: Session, make_animal
+):
+    animal_id = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="H501",
+            entry_type=EntryType.born_in_structure,
+            structure_id=1,
+        )
+    )
+
+    animal = db_session.get(Animal, animal_id)
+    # Born in structure dogs start in the sanitary stage
+    assert animal.in_shelter_from is None
+
+    entry = db_session.execute(
+        select(AnimalEntry).where(
+            AnimalEntry.animal_id == animal_id,
+            AnimalEntry.current.is_(True),
+        )
+    ).scalar_one()
+    assert entry.without_chip is True
+
+
+def test_count_days_excludes_pro_bono_entries(
+    animal_repository: SQLAnimalRepository, make_animal, complete_animal_data
+):
+    query = AnimalDaysQuery(
+        race_ids=["C"],
+        from_date=date(2031, 1, 1),
+        to_date=date(2031, 1, 31),
+        city_code="H501",
+    )
+    baseline = animal_repository.count_animal_days(query).total_days
+
+    liv_id = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="H501",
+            entry_type=EntryType.liv,
+            structure_id=1,
+        )
+    )
+    animal_repository.complete_entry(
+        liv_id, CompleteEntryModel(entry_date=date(2031, 1, 10))
+    )
+    complete_animal_data(liv_id)
+
+    # LIV entries are pro bono: not accounted to the municipality
+    assert animal_repository.count_animal_days(query).total_days == baseline
+
+    rescue_id = make_animal()
+    animal_repository.complete_entry(
+        rescue_id, CompleteEntryModel(entry_date=date(2031, 1, 10))
+    )
+    complete_animal_data(rescue_id)
+
+    assert (
+        animal_repository.count_animal_days(query).total_days == baseline + 21
+    )
+
+
 def test_count_exits(
     empty_db,
     make_animal,

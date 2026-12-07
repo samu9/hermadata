@@ -2,6 +2,7 @@
 
 # IMPROVEMENTS:
 
+-   new entry types: "Nato in struttura" (B), "LIV" (V), "Lasciato al cancello" (G); LIV entries are pro bono and excluded from the "giorni cane" report; "Nato in struttura" entries start in the sanitary stage and are flagged as without chip
 -   implement soft delete for animals
 -   validate adoption readiness and report missing requirements immediately
 -   persist animal exit form data in frontend memory
