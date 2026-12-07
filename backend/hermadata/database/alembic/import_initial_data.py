@@ -1,13 +1,13 @@
 import csv
 import os
 
+import sqlalchemy as sa
 from sqlalchemy import Engine, insert, select, update
 from sqlalchemy.orm import sessionmaker
 
 from hermadata.database.models import (
     AnimalEventType,
     Breed,
-    Comune,
     DocumentKind,
     DocumentPermission,
     Permission,
@@ -18,6 +18,17 @@ from hermadata.database.models import (
 )
 
 INITIAL_DATA_DIR = os.path.join(os.path.dirname(__file__), "initial_data")
+
+# Migration-time view of the comune table. The seed runs inside the
+# migration that creates the table, so it must not go through the ORM
+# model: columns added by later migrations (e.g. favourite, which has a
+# Python-side default) would otherwise end up in the INSERT.
+_comune_table = sa.table(
+    "comune",
+    sa.column("id", sa.String),
+    sa.column("provincia", sa.String),
+    sa.column("name", sa.String),
+)
 
 
 def import_comuni_and_province(engine: Engine):
@@ -44,12 +55,14 @@ def import_comuni_and_province(engine: Engine):
             reader = csv.DictReader(fp, delimiter=";")
             for r in reader:
                 check = s.execute(
-                    select(Comune.id).where(Comune.id == r["codice_belfiore"])
+                    select(_comune_table.c.id).where(
+                        _comune_table.c.id == r["codice_belfiore"]
+                    )
                 ).first()
                 if check:
                     continue
                 s.execute(
-                    insert(Comune).values(
+                    insert(_comune_table).values(
                         id=r["codice_belfiore"],
                         name=r["denominazione_ita"],
                         provincia=r["sigla_provincia"],

@@ -24,10 +24,20 @@ def upgrade() -> None:
         sa.column("id", sa.String),
         sa.column("name", sa.String),
     )
-    op.bulk_insert(
-        provincia_table,
-        [{"id": "EE", "name": "STATO ESTERO"}],
+    # On a fresh database the comuni_and_province migration already seeds
+    # EE from province.csv: insert it only when missing.
+    exists = (
+        op.get_bind()
+        .execute(
+            sa.select(provincia_table.c.id).where(provincia_table.c.id == "EE")
+        )
+        .first()
     )
+    if not exists:
+        op.bulk_insert(
+            provincia_table,
+            [{"id": "EE", "name": "STATO ESTERO"}],
+        )
 
 
 def downgrade() -> None:

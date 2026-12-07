@@ -25,21 +25,32 @@ def upgrade() -> None:
         sa.column("description", sa.String),
         sa.column("category", sa.String),
     )
-    op.bulk_insert(
-        animal_event_type,
-        [
-            {
-                "code": "TC",
-                "description": "Adozione temporanea confermata",
-                "category": "automatic",
-            },
-            {
-                "code": "TU",
-                "description": "Adozione temporanea annullata",
-                "category": "automatic",
-            },
-        ],
+    rows = [
+        {
+            "code": "TC",
+            "description": "Adozione temporanea confermata",
+            "category": "automatic",
+        },
+        {
+            "code": "TU",
+            "description": "Adozione temporanea annullata",
+            "category": "automatic",
+        },
+    ]
+    # On a fresh database the extract_animal_events migration already
+    # seeds these codes from animal_events.csv: insert only missing ones.
+    existing = set(
+        op.get_bind()
+        .execute(
+            sa.select(animal_event_type.c.code).where(
+                animal_event_type.c.code.in_([r["code"] for r in rows])
+            )
+        )
+        .scalars()
     )
+    missing = [r for r in rows if r["code"] not in existing]
+    if missing:
+        op.bulk_insert(animal_event_type, missing)
 
 
 def downgrade() -> None:
