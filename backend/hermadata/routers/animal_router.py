@@ -39,6 +39,7 @@ from hermadata.repositories.animal.animal_repository import (
     DocumentNotRerenderableException,
     EntryNotCompleteException,
     ExistingChipCodeException,
+    InvalidAnimalFamily,
     NotAShelterStructureException,
     SQLAnimalRepository,
 )
@@ -49,6 +50,7 @@ from hermadata.repositories.animal.models import (
     AnimalEntryModel,
     AnimalExit,
     AnimalExitsQuery,
+    AnimalFamily,
     AnimalImageModel,
     AnimalListReportExtraField,
     AnimalLogModel,
@@ -61,12 +63,14 @@ from hermadata.repositories.animal.models import (
     AnimalStatsResult,
     CompleteEntryModel,
     ExitCheckResult,
+    FamilyAnimal,
     MoveToShelterRequest,
     NewAnimalDocument,
     NewAnimalLogModel,
     NewAnimalModel,
     NewEntryModel,
     UpdateAnimalEntryModel,
+    UpdateAnimalFamily,
     UpdateAnimalModel,
 )
 from hermadata.repositories.document_repository import SQLDocumentRepository
@@ -307,6 +311,67 @@ def get_animal(
         raise HTTPException(status_code=404, detail="No animal found") from e
 
     return animal_data
+
+
+@router.get("/{animal_id}/family", response_model=AnimalFamily)
+def get_animal_family(
+    animal_id: int,
+    repo: Annotated[SQLAnimalRepository, Depends(get_animal_repository)],
+    current_user: Annotated[TokenData, Depends(get_current_user)],
+):
+    get_animal(animal_id, repo, current_user)
+    return repo.get_family(animal_id, current_user.city_codes)
+
+
+@router.get(
+    "/{animal_id}/family/candidates", response_model=list[FamilyAnimal]
+)
+def search_animal_family_candidates(
+    animal_id: int,
+    repo: Annotated[SQLAnimalRepository, Depends(get_animal_repository)],
+    current_user: Annotated[
+        TokenData, Depends(require_permission(Permission.EDIT_ANIMAL))
+    ],
+    term: Annotated[str, Query(min_length=2, max_length=100)],
+):
+    animal = get_animal(animal_id, repo, current_user)
+    if animal.deleted_at is not None or len(term.strip()) < 2:
+        return []
+    return repo.search_family_candidates(
+        animal_id,
+        animal.race_id,
+        term.strip(),
+        current_user.city_codes,
+        present=check_permission(
+            current_user, Permission.BROWSE_PRESENT_ANIMALS
+        ),
+        not_present=check_permission(
+            current_user, Permission.BROWSE_NOT_PRESENT_ANIMALS
+        ),
+    )
+
+
+@router.patch("/{animal_id}/family", status_code=204)
+def update_animal_family(
+    animal_id: int,
+    data: UpdateAnimalFamily,
+    repo: Annotated[SQLAnimalRepository, Depends(get_animal_repository)],
+    current_user: Annotated[
+        TokenData, Depends(require_permission(Permission.EDIT_ANIMAL))
+    ],
+):
+    animal = get_animal(animal_id, repo, current_user)
+    try:
+        repo.update_family(
+            animal_id, animal.race_id, data, current_user.city_codes
+        )
+    except NoResultFound as exc:
+        raise HTTPException(
+            status_code=404, detail="Animale non trovato"
+        ) from exc
+    except InvalidAnimalFamily as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return Response(status_code=204)
 
 
 @router.get("/{animal_id}/adopter", response_model=AdopterModel | None)

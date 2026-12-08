@@ -24,6 +24,10 @@ import {
     AnimalEntriesReportSchema,
     AnimalEntry,
     AnimalExit,
+    AnimalFamily,
+    animalFamilySchema,
+    familyAnimalSchema,
+    UpdateAnimalFamily,
     AnimalExitsReportSchema,
     AnimalOverviewReportSchema,
     AnimalImage,
@@ -316,6 +320,23 @@ class ApiService {
         const result = await this.get<Animal>(ApiEndpoints.animal.getById(id))
 
         return animalSchema.parse(result)
+    }
+
+    async getAnimalFamily(id: string): Promise<AnimalFamily> {
+        return animalFamilySchema.parse(
+            await this.get(ApiEndpoints.animal.family(id)),
+        )
+    }
+
+    async searchAnimalFamilyCandidates(id: string, term: string) {
+        const result = await this.get(ApiEndpoints.animal.familyCandidates(id), {
+            term,
+        })
+        return familyAnimalSchema.array().parse(result)
+    }
+
+    async updateAnimalFamily(id: string, data: UpdateAnimalFamily) {
+        await this.inst.patch(ApiEndpoints.animal.family(id), data)
     }
 
     async getAnimalAdopter(

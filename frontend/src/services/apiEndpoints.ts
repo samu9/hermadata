@@ -16,6 +16,8 @@ const ApiEndpoints = {
     },
     animal: {
         getById: (code: string) => `/animal/${code}`,
+        family: (id: string) => `/animal/${id}/family`,
+        familyCandidates: (id: string) => `/animal/${id}/family/candidates`,
         adopter: (id: string | number) => `/animal/${id}/adopter`,
         create: "/animal",
         search: "/animal/search",

@@ -3,6 +3,7 @@ import {
     faCircleXmark,
     faFile,
     faHome,
+    faSitemap,
     faHospital,
     faImages,
     faList,
@@ -92,6 +93,12 @@ const generateItems = (
         path: "health",
     })
 
+    items.push({
+        label: "Famiglia",
+        icon: <FontAwesomeIcon icon={faSitemap} fixedWidth className="px-1" />,
+        path: "family",
+    })
+
     // Deleted animals are read-only: no edit/exit tabs
     if (data.deleted_at) return items
 
@@ -175,6 +182,8 @@ const AnimalRecord = (props: Props) => {
             await apiService.deleteAnimal(Number(id))
             await queryClient.invalidateQueries(["animal-search"])
             await queryClient.invalidateQueries(["animal", id])
+            await queryClient.invalidateQueries(["animal-family"])
+            await queryClient.invalidateQueries(["animal-family-candidates"])
             toastService.showSuccess("Animale eliminato correttamente")
             navigate("/")
         } catch (error) {
@@ -190,6 +199,8 @@ const AnimalRecord = (props: Props) => {
             await apiService.restoreAnimal(Number(id))
             await queryClient.invalidateQueries(["animal-search"])
             await queryClient.invalidateQueries(["animal", id])
+            await queryClient.invalidateQueries(["animal-family"])
+            await queryClient.invalidateQueries(["animal-family-candidates"])
             toastService.showSuccess("Animale ripristinato correttamente")
             setRestoreDialogVisible(false)
         } catch (error) {

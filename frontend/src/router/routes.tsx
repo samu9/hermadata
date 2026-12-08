@@ -4,6 +4,7 @@ import AnimalDocs from "../components/animal/AnimalDocs"
 import AnimalEditFormWrapper from "../components/animal/AnimalEditFormWrapper"
 import AnimalEvents from "../components/animal/AnimalEvents"
 import AnimalExitForm from "../components/animal/AnimalExitForm"
+import AnimalFamily from "../components/animal/AnimalFamily"
 import AnimalGallery from "../components/animal/AnimalGallery"
 import AnimalHealth from "../components/animal/AnimalHealth"
 import AnimalOverview from "../components/animal/AnimalOverview"
@@ -61,6 +62,7 @@ const routes: RouteObject[] = [
                                 element: <AnimalOverview />,
                             },
                             { path: "docs", element: <AnimalDocs /> },
+                            { path: "family", element: <AnimalFamily /> },
                             { path: "events", element: <AnimalEvents /> },
                             {
                                 path: "edit",

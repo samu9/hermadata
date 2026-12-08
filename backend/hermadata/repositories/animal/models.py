@@ -602,3 +602,23 @@ class AnimalImageModel(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class FamilyAnimal(BaseModel):
+    id: int
+    code: str
+    name: str | None
+
+
+class AnimalFamily(BaseModel):
+    mother: FamilyAnimal | None
+    father: FamilyAnimal | None
+    children: list[FamilyAnimal]
+    siblings: list[FamilyAnimal]
+
+
+class UpdateAnimalFamily(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mother_id: int | None = Field(default=None, gt=0)
+    father_id: int | None = Field(default=None, gt=0)

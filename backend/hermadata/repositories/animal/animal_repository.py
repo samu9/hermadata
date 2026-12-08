@@ -73,6 +73,7 @@ from hermadata.repositories.animal.models import (
     AnimalExit,
     AnimalExitsItem,
     AnimalExitsQuery,
+    AnimalFamily,
     AnimalGetQuery,
     AnimalImageModel,
     AnimalListReportItem,
@@ -91,6 +92,7 @@ from hermadata.repositories.animal.models import (
     AnimalStatsResult,
     CompleteEntryModel,
     ExitCheckResult,
+    FamilyAnimal,
     FurColorName,
     MedicalActivityModel,
     NewAdoption,
@@ -99,6 +101,7 @@ from hermadata.repositories.animal.models import (
     NewAnimalModel,
     NewEntryModel,
     UpdateAnimalEntryModel,
+    UpdateAnimalFamily,
     UpdateAnimalModel,
 )
 from hermadata.time_utils import get_now, get_today
@@ -182,6 +185,10 @@ class DocumentEntryRequiredException(APIException):
 
 
 class DocumentNotRerenderableException(APIException):
+    pass
+
+
+class InvalidAnimalFamily(ValueError):
     pass
 
 
@@ -394,6 +401,192 @@ class SQLAnimalRepository(SQLBaseRepository):
         )
 
         return check is not None
+
+    def _family_animals(self, city_codes: list[str] | None):
+        query = select(Animal.id, Animal.code, Animal.name).where(
+            Animal.deleted_at.is_(None)
+        )
+        if city_codes:
+            query = query.where(
+                select(AnimalEntry.id)
+                .where(
+                    AnimalEntry.animal_id == Animal.id,
+                    AnimalEntry.current.is_(True),
+                    AnimalEntry.origin_city_code.in_(city_codes),
+                )
+                .correlate(Animal)
+                .exists()
+            )
+        return query
+
+    def get_family(
+        self, animal_id: int, city_codes: list[str] | None
+    ) -> AnimalFamily:
+        mother_id, father_id = self.session.execute(
+            select(Animal.mother_id, Animal.father_id).where(
+                Animal.id == animal_id
+            )
+        ).one()
+        parent_ids = {parent for parent in (mother_id, father_id) if parent}
+        query = self._family_animals(city_codes).order_by(
+            Animal.name, Animal.code
+        )
+
+        def summaries(statement):
+            return [
+                FamilyAnimal.model_validate(row)
+                for row in self.session.execute(statement).mappings()
+            ]
+
+        parents = {
+            parent.id: parent
+            for parent in summaries(query.where(Animal.id.in_(parent_ids)))
+        }
+        children = summaries(
+            query.where(
+                or_(
+                    Animal.mother_id == animal_id,
+                    Animal.father_id == animal_id,
+                )
+            )
+        )
+        siblings = (
+            summaries(
+                query.where(
+                    Animal.id != animal_id,
+                    or_(
+                        Animal.mother_id.in_(parent_ids),
+                        Animal.father_id.in_(parent_ids),
+                    ),
+                )
+            )
+            if parent_ids
+            else []
+        )
+        return AnimalFamily(
+            mother=parents.get(mother_id) if mother_id else None,
+            father=parents.get(father_id) if father_id else None,
+            children=children,
+            siblings=siblings,
+        )
+
+    def search_family_candidates(
+        self,
+        animal_id: int,
+        race_id: str,
+        term: str,
+        city_codes: list[str] | None,
+        *,
+        present: bool,
+        not_present: bool,
+    ) -> list[FamilyAnimal]:
+        query = (
+            self._family_animals(city_codes)
+            .where(
+                Animal.id != animal_id,
+                Animal.race_id == race_id,
+                or_(
+                    Animal.name.contains(term, autoescape=True),
+                    Animal.code.contains(term, autoescape=True),
+                ),
+            )
+            .join(
+                AnimalEntry,
+                and_(
+                    AnimalEntry.animal_id == Animal.id,
+                    AnimalEntry.current.is_(True),
+                ),
+            )
+        )
+        presence = []
+        if present:
+            presence.append(
+                or_(
+                    AnimalEntry.exit_date.is_(None),
+                    AnimalEntry.exit_date > get_today(),
+                )
+            )
+        if not_present:
+            presence.append(AnimalEntry.exit_date <= get_today())
+        if not presence:
+            return []
+        rows = self.session.execute(
+            query.where(or_(*presence))
+            .order_by(Animal.name, Animal.code)
+            .limit(20)
+        ).mappings()
+        return [FamilyAnimal.model_validate(row) for row in rows]
+
+    def update_family(
+        self,
+        animal_id: int,
+        race_id: str,
+        data: UpdateAnimalFamily,
+        city_codes: list[str] | None,
+    ) -> None:
+        # Serialize family writes for this species so concurrent assignments
+        # cannot introduce a cycle after both requests pass validation.
+        self.session.execute(
+            select(Race.id).where(Race.id == race_id).with_for_update()
+        ).scalar_one()
+        animal = self.session.execute(
+            select(Animal)
+            .where(Animal.id == animal_id, Animal.deleted_at.is_(None))
+            .with_for_update()
+        ).scalar_one()
+        changes = data.model_dump(exclude_unset=True)
+        mother_id = changes.get("mother_id", animal.mother_id)
+        father_id = changes.get("father_id", animal.father_id)
+        if mother_id is not None and mother_id == father_id:
+            raise InvalidAnimalFamily("Madre e padre devono essere diversi")
+
+        new_parent_ids = {
+            value for value in changes.values() if value is not None
+        }
+        if animal_id in new_parent_ids:
+            raise InvalidAnimalFamily(
+                "Un animale non può essere genitore di sé stesso"
+            )
+        if new_parent_ids:
+            # Locking reads see the current pedigree even if the request has
+            # already opened a MySQL repeatable-read snapshot.
+            visible_ids = set(
+                self.session.execute(
+                    self._family_animals(city_codes)
+                    .where(
+                        Animal.id.in_(new_parent_ids),
+                        Animal.race_id == race_id,
+                    )
+                    .with_for_update()
+                ).scalars()
+            )
+            if visible_ids != new_parent_ids:
+                raise InvalidAnimalFamily(
+                    "Seleziona un animale disponibile della stessa specie"
+                )
+
+        pending = list(new_parent_ids)
+        visited: set[int] = set()
+        while pending:
+            parent_id = pending.pop()
+            if parent_id == animal_id:
+                raise InvalidAnimalFamily(
+                    "Questo legame creerebbe un ciclo di parentela"
+                )
+            if parent_id in visited:
+                continue
+            visited.add(parent_id)
+            parents = self.session.execute(
+                select(Animal.mother_id, Animal.father_id)
+                .where(Animal.id == parent_id)
+                .with_for_update()
+            ).one()
+            pending.extend(parent for parent in parents if parent is not None)
+
+        for field in ("mother_id", "father_id"):
+            if field in changes:
+                setattr(animal, field, changes[field])
+        self.session.flush()
 
     def get(
         self,

@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "react-query"
 import { apiService } from "./main"
 import ApiService, { AnimalStatsParams } from "./services/api"
 import { AdopterSearch } from "./models/adopter.schema"
-import { AnimalSearchQuery } from "./models/animal.schema"
+import { AnimalSearchQuery, UpdateAnimalFamily } from "./models/animal.schema"
 import { UserPermissionOverride } from "./models/permission.schema"
 import { NewTherapy } from "./models/therapy.schema"
 import { VetSearch } from "./models/vet.schema"
@@ -18,6 +18,24 @@ export const useAnimalQuery = (id: string) =>
         queryFn: () => apiService.getAnimal(id),
         staleTime: Infinity,
     })
+
+export const useAnimalFamilyQuery = (id: string) =>
+    useQuery(["animal-family", id], () => apiService.getAnimalFamily(id))
+
+export const useAnimalFamilyCandidatesQuery = (id: string, term: string) =>
+    useQuery(
+        ["animal-family-candidates", id, term],
+        () => apiService.searchAnimalFamilyCandidates(id, term),
+        { enabled: term.length >= 2 },
+    )
+
+export const useUpdateAnimalFamily = (id: string) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        (data: UpdateAnimalFamily) => apiService.updateAnimalFamily(id, data),
+        { onSuccess: () => queryClient.invalidateQueries(["animal-family"]) },
+    )
+}
 
 export const useAnimalAdopterQuery = (
     animalId: string | number,

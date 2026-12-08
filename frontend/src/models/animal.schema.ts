@@ -348,3 +348,23 @@ export const animalImageSchema = z.object({
 })
 
 export type AnimalImage = z.infer<typeof animalImageSchema>
+
+export const familyAnimalSchema = z.object({
+    id: z.number(),
+    code: z.string(),
+    name: z.string().nullable(),
+})
+
+export const animalFamilySchema = z.object({
+    mother: familyAnimalSchema.nullable(),
+    father: familyAnimalSchema.nullable(),
+    children: familyAnimalSchema.array(),
+    siblings: familyAnimalSchema.array(),
+})
+
+export type FamilyAnimal = z.infer<typeof familyAnimalSchema>
+export type AnimalFamily = z.infer<typeof animalFamilySchema>
+export type UpdateAnimalFamily = {
+    mother_id?: number | null
+    father_id?: number | null
+}
