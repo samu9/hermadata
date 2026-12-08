@@ -1,8 +1,10 @@
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import update
 from sqlalchemy.orm import Session
 
 from hermadata.constants import EntryType, Permission
+from hermadata.database.models import Animal
 from hermadata.initializations import get_current_user
 from hermadata.repositories.animal.models import NewAnimalModel
 from hermadata.services.user_service import TokenData
@@ -151,3 +153,30 @@ def test_family_respects_city_scope_and_edit_permission(
     user.permissions = []
     assert app.get(url).status_code == 200
     assert app.patch(url, json={"mother_id": None}).status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("field", "sex", "message"),
+    [
+        ("mother_id", 0, "Un maschio non può essere registrato come madre"),
+        ("father_id", 1, "Una femmina non può essere registrata come padre"),
+    ],
+)
+def test_family_rejects_conflicting_parent_sex(
+    app: TestClient, make_animal, db_session: Session, field, sex, message
+):
+    child, parent = make_animal(), make_animal()
+    db_session.execute(
+        update(Animal).where(Animal.id == parent).values(sex=sex)
+    )
+    result = app.patch(f"/animal/{child}/family", json={field: parent})
+    assert result.status_code == 422
+    assert result.json()["detail"] == message
+
+    db_session.execute(
+        update(Animal).where(Animal.id == parent).values(sex=1 - sex)
+    )
+    assert (
+        app.patch(f"/animal/{child}/family", json={field: parent}).status_code
+        == 204
+    )

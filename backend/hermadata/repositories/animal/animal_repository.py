@@ -403,7 +403,7 @@ class SQLAnimalRepository(SQLBaseRepository):
         return check is not None
 
     def _family_animals(self, city_codes: list[str] | None):
-        query = select(Animal.id, Animal.code, Animal.name).where(
+        query = select(Animal.id, Animal.code, Animal.name, Animal.sex).where(
             Animal.deleted_at.is_(None)
         )
         if city_codes:
@@ -550,19 +550,28 @@ class SQLAnimalRepository(SQLBaseRepository):
         if new_parent_ids:
             # Locking reads see the current pedigree even if the request has
             # already opened a MySQL repeatable-read snapshot.
-            visible_ids = set(
-                self.session.execute(
+            parent_sexes = {
+                row.id: row.sex
+                for row in self.session.execute(
                     self._family_animals(city_codes)
                     .where(
                         Animal.id.in_(new_parent_ids),
                         Animal.race_id == race_id,
                     )
                     .with_for_update()
-                ).scalars()
-            )
-            if visible_ids != new_parent_ids:
+                )
+            }
+            if parent_sexes.keys() != new_parent_ids:
                 raise InvalidAnimalFamily(
                     "Seleziona un animale disponibile della stessa specie"
+                )
+            if parent_sexes.get(changes.get("mother_id")) == 0:
+                raise InvalidAnimalFamily(
+                    "Un maschio non può essere registrato come madre"
+                )
+            if parent_sexes.get(changes.get("father_id")) == 1:
+                raise InvalidAnimalFamily(
+                    "Una femmina non può essere registrata come padre"
                 )
 
         pending = list(new_parent_ids)

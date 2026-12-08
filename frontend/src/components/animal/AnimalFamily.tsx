@@ -66,7 +66,21 @@ const ParentPicker = ({
 }) => {
     const [input, setInput] = useState("")
     const [term, setTerm] = useState("")
+    const [sexAlert, setSexAlert] = useState("")
     const candidates = useAnimalFamilyCandidatesQuery(animalId, term)
+
+    const selectParent = (animal: FamilyAnimal) => {
+        if (role === "mother" && animal.sex === 0) {
+            setSexAlert("Un maschio non può essere registrato come madre")
+            return
+        }
+        if (role === "father" && animal.sex === 1) {
+            setSexAlert("Una femmina non può essere registrata come padre")
+            return
+        }
+        setSexAlert("")
+        save(animal.id)
+    }
 
     return (
         <Dialog
@@ -91,6 +105,7 @@ const ParentPicker = ({
                     value={input}
                     maxLength={100}
                     onChange={(event) => {
+                        setSexAlert("")
                         setInput(event.target.value)
                         setTerm("")
                     }}
@@ -108,6 +123,9 @@ const ParentPicker = ({
             )}
             {candidates.isError && <p role="alert">Ricerca non riuscita.</p>}
             {candidates.data?.length === 0 && <p>Nessun animale trovato.</p>}
+            {sexAlert && (
+                <p role="alert" className="mt-2 text-red-700">{sexAlert}</p>
+            )}
             <ul className="mt-3 space-y-1">
                 {candidates.data?.map((animal) => (
                     <li key={animal.id}>
@@ -116,7 +134,7 @@ const ParentPicker = ({
                             label={animalLabel(animal)}
                             text
                             disabled={saving}
-                            onClick={() => save(animal.id)}
+                            onClick={() => selectParent(animal)}
                         />
                     </li>
                 ))}

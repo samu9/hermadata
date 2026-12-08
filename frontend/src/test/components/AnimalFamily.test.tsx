@@ -12,8 +12,8 @@ import {
     setupAuthenticatedUser,
 } from "../utils"
 
-const mother = { id: 2, code: "C000000000002", name: "Luna" }
-const sibling = { id: 3, code: "C000000000003", name: "Nina" }
+const mother = { id: 2, code: "C000000000002", name: "Luna", sex: 1 }
+const sibling = { id: 3, code: "C000000000003", name: "Nina", sex: null }
 
 function renderFamily(permissions: string[]) {
     setupAuthenticatedUser(false, permissions)
@@ -79,4 +79,28 @@ it("searches for a parent, then refreshes the family after saving", async () => 
     expect(update).toHaveBeenCalledWith("1", { mother_id: 2 })
     expect(await screen.findByRole("link", { name: /Luna/ })).toBeInTheDocument()
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+})
+
+
+it.each([
+    ["madre", 0, "Un maschio non può essere registrato come madre"],
+    ["padre", 1, "Una femmina non può essere registrata come padre"],
+])("shows an alert for an incompatible %s", async (role, sex, message) => {
+    vi.spyOn(apiService, "getAnimalFamily").mockResolvedValue({
+        mother: null, father: null, children: [], siblings: [],
+    })
+    vi.spyOn(apiService, "searchAnimalFamilyCandidates").mockResolvedValue([
+        { ...mother, sex },
+    ])
+    const update = vi.spyOn(apiService, "updateAnimalFamily")
+    const user = userEvent.setup()
+    renderFamily([Permission.EDIT_ANIMAL])
+
+    await user.click(await screen.findByRole("button", { name: `Aggiungi ${role}` }))
+    await user.type(screen.getByLabelText("Nome o codice animale"), "Luna")
+    await user.click(screen.getByRole("button", { name: "Cerca" }))
+    await user.click(await screen.findByRole("button", { name: /Luna/ }))
+
+    expect(screen.getByRole("alert")).toHaveTextContent(message)
+    expect(update).not.toHaveBeenCalled()
 })

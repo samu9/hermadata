@@ -353,6 +353,7 @@ export const familyAnimalSchema = z.object({
     id: z.number(),
     code: z.string(),
     name: z.string().nullable(),
+    sex: z.number().nullable(),
 })
 
 export const animalFamilySchema = z.object({

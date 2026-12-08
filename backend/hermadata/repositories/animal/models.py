@@ -608,6 +608,7 @@ class FamilyAnimal(BaseModel):
     id: int
     code: str
     name: str | None
+    sex: int | None
 
 
 class AnimalFamily(BaseModel):
