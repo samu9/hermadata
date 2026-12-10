@@ -219,3 +219,39 @@ def test_family_hides_siblings_through_hidden_parent(
     assert family["mother_hidden"] is True
     assert family["siblings"] == []
 
+
+@pytest.mark.parametrize(
+    ("field", "conflicting_sex"), [("mother_id", 0), ("father_id", 1)]
+)
+def test_sex_change_cannot_contradict_parent_role(
+    app: TestClient, make_animal, field, conflicting_sex
+):
+    child, parent = make_animal(), make_animal()
+    assert (
+        app.patch(f"/animal/{child}/family", json={field: parent}).status_code
+        == 204
+    )
+
+    result = app.post(f"/animal/{parent}", json={"sex": conflicting_sex})
+    assert result.status_code == 400
+    assert "genitore" in result.json()["detail"]
+    assert app.get(f"/animal/{parent}").json()["sex"] is None
+
+    assert (
+        app.post(
+            f"/animal/{parent}", json={"sex": 1 - conflicting_sex}
+        ).status_code
+        == 200
+    )
+
+    # Once the link is gone the sex can change freely.
+    assert (
+        app.patch(f"/animal/{child}/family", json={field: None}).status_code
+        == 204
+    )
+    assert (
+        app.post(
+            f"/animal/{parent}", json={"sex": conflicting_sex}
+        ).status_code
+        == 200
+    )

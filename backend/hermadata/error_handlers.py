@@ -9,6 +9,7 @@ from hermadata.repositories.animal.animal_repository import (
     ExitTypeNotAllowedForRaceException,
     MoveBeforeEntryException,
     NoRequiredExitDataException,
+    ParentSexConflictException,
 )
 
 logger = logging.getLogger(__name__)
@@ -25,6 +26,8 @@ API_ERROR_MESSAGES = {
     InvalidFiscalCodeException: "Codice fiscale non valido.",
     ExitTypeNotAllowedForRaceException: "Tipo di uscita non consentito "
     "per la razza dell'animale.",
+    ParentSexConflictException: "Il sesso non è compatibile con il ruolo "
+    "di genitore dell'animale: rimuovi prima il legame di parentela.",
 }
 DEFAULT_MESSAGE = "Qualcosa è andato storto, riprova più tardi"
 

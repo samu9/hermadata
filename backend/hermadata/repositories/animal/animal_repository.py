@@ -192,6 +192,10 @@ class InvalidAnimalFamily(ValueError):
     pass
 
 
+class ParentSexConflictException(APIException):
+    pass
+
+
 class SQLAnimalRepository(SQLBaseRepository):
     animal_birth_date_to_age = func.TIMESTAMPDIFF(
         text("year"), Animal.birth_date, func.current_date()
@@ -1158,6 +1162,24 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         return result.rowcount
 
+    def _check_sex_matches_parent_role(self, animal_id, sex: int) -> None:
+        """Reject a sex change that contradicts the animal's parent role."""
+        if sex == 0:
+            role_column = Animal.mother_id
+        elif sex == 1:
+            role_column = Animal.father_id
+        else:
+            return
+        has_conflict = self.session.execute(
+            select(
+                select(Animal.id)
+                .where(role_column == animal_id, Animal.deleted_at.is_(None))
+                .exists()
+            )
+        ).scalar()
+        if has_conflict:
+            raise ParentSexConflictException
+
     def update(
         self,
         id: str,
@@ -1172,6 +1194,8 @@ class SQLAnimalRepository(SQLBaseRepository):
         left untouched.
         """
         values = updates.model_dump(exclude_none=True)
+        if updates.sex is not None:
+            self._check_sex_matches_parent_role(id, updates.sex)
         if updates.chip_code:
             current_chip, is_set = self.session.execute(
                 select(Animal.chip_code, Animal.chip_code_set).where(
