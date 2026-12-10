@@ -3,7 +3,7 @@ from enum import Enum
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, StringConstraints
-from sqlalchemy import func, insert, or_, select, update
+from sqlalchemy import func, insert, or_, select, true, update
 from sqlalchemy.orm import aliased
 
 from hermadata.constants import (
@@ -112,6 +112,7 @@ class AdopterSearchQuery(SearchQuery):
     fiscal_code: str | None = None
     phone: str | None = None
     city: str | None = None
+    with_active_adoptions: bool | None = None
 
     _where_clause_map: dict[str, WhereClauseMapItem] = {
         "q": WhereClauseMapItem(_free_text_clause, False),
@@ -128,6 +129,14 @@ class AdopterSearchQuery(SearchQuery):
             lambda v: Adopter.phone.like(f"{v}%"), False
         ),
         "city": WhereClauseMapItem(lambda v: Comune.name.like(f"{v}%"), False),
+        "with_active_adoptions": WhereClauseMapItem(
+            lambda v: (
+                _adoptions_count(Adoption.returned_at.is_(None)) > 0
+                if v
+                else true()
+            ),
+            False,
+        ),
     }
 
     def as_order_by_clause(self) -> list:

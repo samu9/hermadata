@@ -121,6 +121,17 @@ def test_search_sort_and_counts(
     default = adopter_repository.search(AdopterSearchQuery(q=tag))
     assert [i.id for i in default.items] == [second.id, first.id]
 
+    active = adopter_repository.search(
+        AdopterSearchQuery(q=tag, with_active_adoptions=True)
+    )
+    assert [i.id for i in active.items] == [second.id]
+    assert active.total == 1
+
+    not_filtered = adopter_repository.search(
+        AdopterSearchQuery(q=tag, with_active_adoptions=False)
+    )
+    assert not_filtered.total == 2
+
 
 def test_profile_adoptions_documents_activity(
     db_session: Session,
