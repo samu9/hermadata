@@ -602,3 +602,28 @@ class AnimalImageModel(BaseModel):
     created_at: datetime
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class FamilyAnimal(BaseModel):
+    id: int
+    code: str
+    name: str | None
+    sex: int | None
+
+
+class AnimalFamily(BaseModel):
+    mother: FamilyAnimal | None
+    father: FamilyAnimal | None
+    # A parent is registered but outside the caller's city scope: it is not
+    # shown and cannot be replaced or removed by this caller.
+    mother_hidden: bool = False
+    father_hidden: bool = False
+    children: list[FamilyAnimal]
+    siblings: list[FamilyAnimal]
+
+
+class UpdateAnimalFamily(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    mother_id: int | None = Field(default=None, gt=0)
+    father_id: int | None = Field(default=None, gt=0)

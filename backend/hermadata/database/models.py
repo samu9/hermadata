@@ -58,6 +58,15 @@ class Animal(Base):
     code: Mapped[str] = mapped_column(String(13), unique=True)
     race_id: Mapped[str] = mapped_column(ForeignKey("race.id"))
 
+    mother_id: Mapped[int | None] = mapped_column(
+        ForeignKey("animal.id", name="fk_animal_mother", ondelete="SET NULL"),
+        index=True,
+    )
+    father_id: Mapped[int | None] = mapped_column(
+        ForeignKey("animal.id", name="fk_animal_father", ondelete="SET NULL"),
+        index=True,
+    )
+
     stage: Mapped[AnimalStage] = mapped_column(String(1), nullable=True)
 
     name: Mapped[str | None] = mapped_column(String(100), nullable=True)
