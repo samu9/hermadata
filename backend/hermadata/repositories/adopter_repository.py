@@ -658,7 +658,8 @@ def _log_belongs_to_adoption(
 
     The log must be on the adopted animal, within the adoption lifetime. An
     exit towards another adopter is not ours, and only the first re-entry
-    (the one that closed the adoption) counts.
+    (the one that closed the adoption) counts. A re-rendered document must
+    belong to the adoption entry.
     """
     if log.animal_id != adoption.animal_id:
         return False
@@ -676,6 +677,10 @@ def _log_belongs_to_adoption(
         return (log.data or {}).get("adopter_id") in (None, adopter_id)
     if log.event == AnimalEvent.new_entry.value:
         return log.event not in matched
+    if log.event == AnimalEvent.document_rerendered.value:
+        # only the documents of this adoption, not other animal documents
+        entry_id = (log.data or {}).get("animal_entry_id")
+        return entry_id == adoption.animal_entry_id
     return True
 
 

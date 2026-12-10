@@ -8,6 +8,7 @@ from hermadata.constants import AnimalEvent, ExitType
 from hermadata.database.models import (
     AnimalDocument,
     AnimalEntry,
+    AnimalLog,
     Document,
     DocumentKind,
 )
@@ -223,3 +224,35 @@ def test_update_sets_updated_at(adopter_repository: SQLAdopterRepository):
     assert adopter_repository.get_profile(adopter.id).updated_at is not None
     kinds = [a.kind for a in adopter_repository.get_activity(adopter.id)]
     assert AdopterActivityKind.adopter_updated in kinds
+
+
+def test_activity_rerendered_documents_of_the_adoption_only(
+    db_session: Session,
+    adopter_repository: SQLAdopterRepository,
+    animal_repository: SQLAnimalRepository,
+    make_animal,
+    complete_animal_data,
+):
+    tag = uuid4().hex[:8].upper()
+    adopter = adopter_repository.create(_adopter(f"D{tag}", "R", f"D{tag}"))
+    animal_id = _adopt(
+        animal_repository, make_animal, complete_animal_data, adopter.id
+    )
+    entry_id = adopter_repository.get_adoptions(adopter.id)[0].animal_entry_id
+
+    for logged_entry_id in (entry_id, entry_id + 1000000):
+        db_session.add(
+            AnimalLog(
+                animal_id=animal_id,
+                event=AnimalEvent.document_rerendered.value,
+                data={"animal_entry_id": logged_entry_id},
+            )
+        )
+    db_session.flush()
+
+    rerendered = [
+        a
+        for a in adopter_repository.get_activity(adopter.id)
+        if a.event_code == AnimalEvent.document_rerendered.value
+    ]
+    assert [a.data["animal_entry_id"] for a in rerendered] == [entry_id]
