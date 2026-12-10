@@ -40,6 +40,8 @@ it("shows related animals as links and hides editing for read-only users", async
     vi.spyOn(apiService, "getAnimalFamily").mockResolvedValue({
         mother,
         father: null,
+        mother_hidden: false,
+        father_hidden: false,
         children: [],
         siblings: [sibling],
     })
@@ -56,9 +58,33 @@ it("shows related animals as links and hides editing for read-only users", async
     expect(screen.queryByRole("button", { name: "Aggiungi padre" })).toBeNull()
 })
 
+it("shows a hidden parent without letting the user replace or remove it", async () => {
+    vi.spyOn(apiService, "getAnimalFamily").mockResolvedValue({
+        mother: null,
+        father: null,
+        mother_hidden: true,
+        father_hidden: false,
+        children: [],
+        siblings: [],
+    })
+    renderFamily([Permission.EDIT_ANIMAL])
+
+    expect(await screen.findByText("Registrato (non visibile)")).toBeInTheDocument()
+    expect(screen.queryByRole("button", { name: "Aggiungi madre" })).toBeNull()
+    expect(screen.queryByRole("button", { name: "Rimuovi madre" })).toBeNull()
+    expect(screen.getByRole("button", { name: "Aggiungi padre" })).toBeInTheDocument()
+})
+
 it("searches for a parent, then refreshes the family after saving", async () => {
     const family = vi.spyOn(apiService, "getAnimalFamily")
-    const emptyFamily = { mother: null, father: null, children: [], siblings: [] }
+    const emptyFamily = {
+        mother: null,
+        father: null,
+        mother_hidden: false,
+        father_hidden: false,
+        children: [],
+        siblings: [],
+    }
     family.mockResolvedValueOnce(emptyFamily)
     family.mockResolvedValue({ ...emptyFamily, mother })
     const search = vi.spyOn(apiService, "searchAnimalFamilyCandidates")
@@ -87,7 +113,8 @@ it.each([
     ["padre", 1, "Una femmina non può essere registrata come padre"],
 ])("shows an alert for an incompatible %s", async (role, sex, message) => {
     vi.spyOn(apiService, "getAnimalFamily").mockResolvedValue({
-        mother: null, father: null, children: [], siblings: [],
+        mother: null, father: null, mother_hidden: false, father_hidden: false,
+        children: [], siblings: [],
     })
     vi.spyOn(apiService, "searchAnimalFamilyCandidates").mockResolvedValue([
         { ...mother, sex },

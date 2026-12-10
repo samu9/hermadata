@@ -163,6 +163,10 @@ const AnimalFamilyDetails = ({ animalId }: { animalId: string }) => {
     }
     const { mother, father, children, siblings } = family.data
     const parents = { mother, father }
+    const hiddenParents = {
+        mother: family.data.mother_hidden,
+        father: family.data.father_hidden,
+    }
 
     return (
         <div className="space-y-6 p-4">
@@ -170,6 +174,7 @@ const AnimalFamilyDetails = ({ animalId }: { animalId: string }) => {
                 <h2 className="mb-2 text-lg font-semibold">Genitori</h2>
                 {(["mother", "father"] as const).map((role) => {
                     const parent = parents[role]
+                    const hidden = hiddenParents[role]
                     const editLabel = parent ? "Sostituisci" : "Aggiungi"
                     return (
                         <div
@@ -179,10 +184,14 @@ const AnimalFamilyDetails = ({ animalId }: { animalId: string }) => {
                             <span className="font-medium">{parentLabels[role]}</span>
                             {parent ? (
                                 <FamilyLink animal={parent} />
+                            ) : hidden ? (
+                                <span className="text-gray-600">
+                                    Registrato (non visibile)
+                                </span>
                             ) : (
                                 <span className="text-gray-600">Non registrato</span>
                             )}
-                            {canEdit && (
+                            {canEdit && !hidden && (
                                 <>
                                     <Button
                                         type="button"

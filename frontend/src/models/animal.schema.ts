@@ -359,6 +359,8 @@ export const familyAnimalSchema = z.object({
 export const animalFamilySchema = z.object({
     mother: familyAnimalSchema.nullable(),
     father: familyAnimalSchema.nullable(),
+    mother_hidden: z.boolean().default(false),
+    father_hidden: z.boolean().default(false),
     children: familyAnimalSchema.array(),
     siblings: familyAnimalSchema.array(),
 })

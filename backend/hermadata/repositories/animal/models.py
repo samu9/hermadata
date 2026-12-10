@@ -614,6 +614,10 @@ class FamilyAnimal(BaseModel):
 class AnimalFamily(BaseModel):
     mother: FamilyAnimal | None
     father: FamilyAnimal | None
+    # A parent is registered but outside the caller's city scope: it is not
+    # shown and cannot be replaced or removed by this caller.
+    mother_hidden: bool = False
+    father_hidden: bool = False
     children: list[FamilyAnimal]
     siblings: list[FamilyAnimal]
 

@@ -139,7 +139,13 @@ def test_family_respects_city_scope_and_edit_permission(
     )
     app.app.dependency_overrides[get_current_user] = lambda: user
 
-    assert app.get(url).json()["mother"] is None
+    family = app.get(url).json()
+    assert family["mother"] is None
+    assert family["mother_hidden"] is True
+    assert family["father_hidden"] is False
+    # A parent the user cannot see must not be silently replaced or removed.
+    for payload in ({"mother_id": visible_parent}, {"mother_id": None}):
+        assert app.patch(url, json=payload).status_code == 422
     assert app.get(f"/animal/{hidden_parent}/family").status_code == 404
     assert app.patch(url, json={"father_id": hidden_parent}).status_code == 422
     for term, expected in (
@@ -180,3 +186,36 @@ def test_family_rejects_conflicting_parent_sex(
         app.patch(f"/animal/{child}/family", json={field: parent}).status_code
         == 204
     )
+
+
+def test_family_hides_siblings_through_hidden_parent(
+    app: TestClient, make_animal
+):
+    child, sibling = make_animal(), make_animal()
+    hidden_parent = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="F205",
+            entry_type=EntryType.rescue,
+            structure_id=1,
+        )
+    )
+    for animal in (child, sibling):
+        assert (
+            app.patch(
+                f"/animal/{animal}/family", json={"mother_id": hidden_parent}
+            ).status_code
+            == 204
+        )
+    app.app.dependency_overrides[get_current_user] = lambda: TokenData(
+        user_id=1,
+        email="test@test.it",
+        is_active=True,
+        is_superuser=False,
+        permissions=[Permission.BROWSE_PRESENT_ANIMALS],
+        city_codes=["H501"],
+    )
+    family = app.get(f"/animal/{child}/family").json()
+    assert family["mother_hidden"] is True
+    assert family["siblings"] == []
+

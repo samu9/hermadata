@@ -419,6 +419,28 @@ class SQLAnimalRepository(SQLBaseRepository):
             )
         return query
 
+    def _hidden_parent_ids(
+        self, parent_ids: set[int], city_codes: list[str] | None
+    ) -> set[int]:
+        """Existing parents the caller cannot see because of city scope."""
+        if not parent_ids or not city_codes:
+            return set()
+        existing = set(
+            self.session.execute(
+                select(Animal.id).where(
+                    Animal.id.in_(parent_ids), Animal.deleted_at.is_(None)
+                )
+            ).scalars()
+        )
+        visible = set(
+            self.session.execute(
+                self._family_animals(city_codes)
+                .with_only_columns(Animal.id)
+                .where(Animal.id.in_(existing))
+            ).scalars()
+        )
+        return existing - visible
+
     def get_family(
         self, animal_id: int, city_codes: list[str] | None
     ) -> AnimalFamily:
@@ -427,7 +449,6 @@ class SQLAnimalRepository(SQLBaseRepository):
                 Animal.id == animal_id
             )
         ).one()
-        parent_ids = {parent for parent in (mother_id, father_id) if parent}
         query = self._family_animals(city_codes).order_by(
             Animal.name, Animal.code
         )
@@ -438,10 +459,19 @@ class SQLAnimalRepository(SQLBaseRepository):
                 for row in self.session.execute(statement).mappings()
             ]
 
+        stored_parent_ids = {
+            parent for parent in (mother_id, father_id) if parent
+        }
         parents = {
             parent.id: parent
-            for parent in summaries(query.where(Animal.id.in_(parent_ids)))
+            for parent in summaries(
+                query.where(Animal.id.in_(stored_parent_ids))
+            )
         }
+        hidden = self._hidden_parent_ids(stored_parent_ids, city_codes)
+        # Siblings only through parents the caller can see, so a hidden
+        # parent does not leak through its other offspring.
+        parent_ids = set(parents)
         children = summaries(
             query.where(
                 or_(
@@ -466,6 +496,8 @@ class SQLAnimalRepository(SQLBaseRepository):
         return AnimalFamily(
             mother=parents.get(mother_id) if mother_id else None,
             father=parents.get(father_id) if father_id else None,
+            mother_hidden=mother_id in hidden,
+            father_hidden=father_id in hidden,
             children=children,
             siblings=siblings,
         )
@@ -517,6 +549,21 @@ class SQLAnimalRepository(SQLBaseRepository):
         ).mappings()
         return [FamilyAnimal.model_validate(row) for row in rows]
 
+    def _ensure_parents_replaceable(
+        self, animal: Animal, changes: dict, city_codes: list[str] | None
+    ) -> None:
+        """Refuse to overwrite a stored parent the caller cannot see."""
+        current_ids = {
+            getattr(animal, field)
+            for field in changes
+            if getattr(animal, field) is not None
+        }
+        if self._hidden_parent_ids(current_ids, city_codes):
+            raise InvalidAnimalFamily(
+                "Il genitore registrato non è visibile: "
+                "non puoi sostituirlo o rimuoverlo"
+            )
+
     def update_family(
         self,
         animal_id: int,
@@ -535,6 +582,7 @@ class SQLAnimalRepository(SQLBaseRepository):
             .with_for_update()
         ).scalar_one()
         changes = data.model_dump(exclude_unset=True)
+        self._ensure_parents_replaceable(animal, changes, city_codes)
         mother_id = changes.get("mother_id", animal.mother_id)
         father_id = changes.get("father_id", animal.father_id)
         if mother_id is not None and mother_id == father_id:
