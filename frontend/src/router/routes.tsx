@@ -10,7 +10,12 @@ import AnimalOverview from "../components/animal/AnimalOverview"
 import ProtectedRoute from "../components/ProtectedRoute"
 import RoleProtectedRoute from "../components/RoleProtectedRoute"
 import AdoptersPage from "../pages/AdoptersPage"
-import EditAdopterPage from "../pages/EditAdopterPage"
+import AdopterProfilePage from "../pages/AdopterProfilePage"
+import AdopterOverview from "../components/adopter/profile/AdopterOverview"
+import AdopterAnimals from "../components/adopter/profile/AdopterAnimals"
+import AdopterDocs from "../components/adopter/profile/AdopterDocs"
+import AdopterActivityTimeline from "../components/adopter/profile/AdopterActivityTimeline"
+import AdopterEdit from "../components/adopter/profile/AdopterEdit"
 import AdminPage from "../pages/AdminPage"
 import FavouriteComuniPage from "../pages/FavouriteComuniPage"
 import AnimalAdoptionPage from "../pages/AnimalAdoptionPage"
@@ -94,7 +99,20 @@ const routes: RouteObject[] = [
                 element: <Outlet />,
                 children: [
                     { index: true, element: <AdoptersPage /> },
-                    { path: ":id", element: <EditAdopterPage /> },
+                    {
+                        path: ":id",
+                        element: <AdopterProfilePage />,
+                        children: [
+                            { index: true, element: <AdopterOverview /> },
+                            { path: "animals", element: <AdopterAnimals /> },
+                            { path: "docs", element: <AdopterDocs /> },
+                            {
+                                path: "activity",
+                                element: <AdopterActivityTimeline />,
+                            },
+                            { path: "edit", element: <AdopterEdit /> },
+                        ],
+                    },
                 ],
             },
             {
