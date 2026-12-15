@@ -144,10 +144,10 @@ class AnimalService:
     def exit(
         self, animal_id: int, data: AnimalExit, user_id: int | None = None
     ):
-        self.animal_repository.exit(animal_id, data, user_id)
-
-        animal_entry_id = self.animal_repository.get_current_entry_id(
-            animal_id
+        # The exited entry, not the current one: exiting a back-filled
+        # past stay moves the current flag back to the latest stay.
+        animal_entry_id = self.animal_repository.exit(
+            animal_id, data, user_id
         )
 
         if data.exit_type == ExitType.temporary_adoption:

@@ -173,6 +173,14 @@ class ExitNotValidException(Exception):
     pass
 
 
+class EntryOverlapException(APIException):
+    """The entry date falls inside another stay of the animal."""
+
+
+class ExitOverlapException(APIException):
+    """The exit date of a past stay is after the next stay's entry date."""
+
+
 class ExistingAdoptionException(Exception):
     pass
 
@@ -311,32 +319,21 @@ class SQLAnimalRepository(SQLBaseRepository):
             )
         ).scalar_one()
 
-        last_entry_id, exit_date = self.session.execute(
-            select(AnimalEntry.id, AnimalEntry.exit_date).where(
+        exit_date = self.session.execute(
+            select(AnimalEntry.exit_date).where(
                 AnimalEntry.animal_id == animal_id,
                 AnimalEntry.current.is_(True),
             )
-        ).first()
+        ).scalar()
 
         if not exit_date:
             raise Exception(
                 f"animal id {animal_id} has already an active entry"
             )
 
-        adoptions_update = self.session.execute(
-            update(Adoption)
-            .where(
-                Adoption.animal_id == animal_id,
-                Adoption.animal_entry_id == last_entry_id,
-                Adoption.returned_at.is_(None),
-                Adoption.deleted_at.is_(None),
-            )
-            .values(returned_at=get_today())
-        )
-        if adoptions_update.rowcount == 1:
-            logger.info(
-                "adoption closed by new entry for animal %s", animal_id
-            )
+        # The adoption of the previous stay is closed in complete_entry,
+        # once the entry date tells a return apart from a past stay
+        # being back-filled.
         self.session.execute(
             update(AnimalEntry)
             .where(
@@ -709,6 +706,53 @@ class SQLAnimalRepository(SQLBaseRepository):
                 "complete entry: no entries to "
                 f"complete for animal {animal_id}"
             )
+
+        other_stays = self.session.execute(
+            select(
+                AnimalEntry.id, AnimalEntry.entry_date, AnimalEntry.exit_date
+            )
+            .where(
+                AnimalEntry.animal_id == animal_id,
+                AnimalEntry.id != entry_id,
+                AnimalEntry.entry_date.is_not(None),
+            )
+            .order_by(AnimalEntry.entry_date.desc())
+        ).all()
+
+        for _, other_entry_date, other_exit_date in other_stays:
+            if other_entry_date == data.entry_date or (
+                other_exit_date is not None
+                and other_entry_date < data.entry_date < other_exit_date
+            ):
+                raise EntryOverlapException()
+
+        # The animal came back on the entry date: the adoption of the stay
+        # right before it ends then. For a past stay back-filled between
+        # two others, that adoption was returned at the following stay and
+        # moves back to this entry date; the adoption of the latest stay
+        # is never touched by a back-filled one.
+        previous_stay = next(
+            (s for s in other_stays if s.entry_date < data.entry_date), None
+        )
+        if previous_stay is not None and previous_stay.exit_date is not None:
+            adoptions_update = self.session.execute(
+                update(Adoption)
+                .where(
+                    Adoption.animal_id == animal_id,
+                    Adoption.animal_entry_id == previous_stay.id,
+                    Adoption.deleted_at.is_(None),
+                    or_(
+                        Adoption.returned_at.is_(None),
+                        Adoption.returned_at > data.entry_date,
+                    ),
+                )
+                .values(returned_at=data.entry_date)
+            )
+            if adoptions_update.rowcount == 1:
+                logger.info(
+                    "adoption closed by new entry for animal %s", animal_id
+                )
+
         self.session.execute(
             update(AnimalEntry)
             .where(AnimalEntry.id == entry_id)
@@ -1310,9 +1354,17 @@ class SQLAnimalRepository(SQLBaseRepository):
 
     def exit(
         self, animal_id: int, data: AnimalExit, user_id: int | None = None
-    ):
+    ) -> int:
+        """Record the exit on the animal's current entry and return the
+        entry id.
+
+        When the current entry is a past stay being back-filled (another
+        stay starts after it), its adoption is closed at the next stay's
+        entry date and the current flag goes back to the latest stay.
+        """
         check = self.session.execute(
             select(
+                AnimalEntry.id,
                 Animal.race_id,
                 AnimalEntry.entry_date,
                 AnimalEntry.exit_date,
@@ -1328,7 +1380,7 @@ class SQLAnimalRepository(SQLBaseRepository):
         if not check:
             raise AnimalNotPresentException
 
-        race_code, entry_date, exit_date = check
+        entry_id, race_code, entry_date, exit_date = check
         if not entry_date:
             raise EntryNotCompleteException
         if exit_date:
@@ -1348,6 +1400,16 @@ class SQLAnimalRepository(SQLBaseRepository):
         if not is_exit_type_allowed_for_race(data.exit_type, race_code):
             raise ExitTypeNotAllowedForRaceException
 
+        next_entry_date = self.session.execute(
+            select(func.min(AnimalEntry.entry_date)).where(
+                AnimalEntry.animal_id == animal_id,
+                AnimalEntry.id != entry_id,
+                AnimalEntry.entry_date > entry_date,
+            )
+        ).scalar()
+        if next_entry_date is not None and data.exit_date > next_entry_date:
+            raise ExitOverlapException()
+
         if data.exit_type in ADOPTER_EXIT_TYPES:
             adoption_data = NewAdoption(
                 animal_id=animal_id,
@@ -1355,7 +1417,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                 location_address=data.location_address,
                 location_city_code=data.location_city_code,
             )
-            self.new_adoption(adoption_data)
+            self.new_adoption(adoption_data, returned_on=next_entry_date)
 
         animal_log = AnimalLog(
             animal_id=animal_id,
@@ -1376,7 +1438,30 @@ class SQLAnimalRepository(SQLBaseRepository):
                 exit_notes=data.notes,
             )
         )
+
+        if next_entry_date is not None:
+            self._set_latest_entry_current(animal_id)
+
         self.session.flush()
+
+        return entry_id
+
+    def _set_latest_entry_current(self, animal_id: int) -> None:
+        """Flag the stay with the latest entry date as the current one."""
+        latest_entry_id = self.session.execute(
+            select(AnimalEntry.id)
+            .where(
+                AnimalEntry.animal_id == animal_id,
+                AnimalEntry.entry_date.is_not(None),
+            )
+            .order_by(AnimalEntry.entry_date.desc(), AnimalEntry.id.desc())
+            .limit(1)
+        ).scalar_one()
+        self.session.execute(
+            update(AnimalEntry)
+            .where(AnimalEntry.animal_id == animal_id)
+            .values(current=AnimalEntry.id == latest_entry_id)
+        )
 
     def delete_exit(self, animal_id: int, user_id: int | None = None) -> None:
         """Delete the exit on an animal's current entry (superuser action).
@@ -1449,17 +1534,27 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         self.session.flush()
 
-    def new_adoption(self, data: NewAdoption) -> AdoptionModel:
-        existing_adoption = self.session.execute(
-            select(Adoption.id).where(
-                Adoption.animal_id == data.animal_id,
-                Adoption.returned_at.is_(None),
-                Adoption.deleted_at.is_(None),
-            )
-        ).first()
+    def new_adoption(
+        self, data: NewAdoption, returned_on: date | None = None
+    ) -> AdoptionModel:
+        """Create the adoption of the current stay.
 
-        if existing_adoption:
-            raise ExistingAdoptionException
+        ``returned_on`` is given for a past stay being back-filled: the
+        animal came back at the next stay, so the adoption is created
+        already returned and an open adoption of a later stay is not a
+        conflict.
+        """
+        if returned_on is None:
+            existing_adoption = self.session.execute(
+                select(Adoption.id).where(
+                    Adoption.animal_id == data.animal_id,
+                    Adoption.returned_at.is_(None),
+                    Adoption.deleted_at.is_(None),
+                )
+            ).first()
+
+            if existing_adoption:
+                raise ExistingAdoptionException
 
         current_entry_id = self.session.execute(
             select(AnimalEntry.id)
@@ -1483,6 +1578,7 @@ class SQLAnimalRepository(SQLBaseRepository):
             adopter_id=data.adopter_id,
             animal_entry_id=current_entry_id,
             completed_at=datetime.now(tz=timezone.utc),
+            returned_at=returned_on,
             location_address=data.location_address,
             location_city_code=data.location_city_code,
         )
