@@ -12,6 +12,7 @@ import openpyxl
 from jinja2 import Environment
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import (
     AfterValidator,
@@ -91,10 +92,16 @@ DEFAULT_EXTENSIONS: dict[ReportFormat, str] = {ReportFormat.excel: "xlsx"}
 _BOLD = Font(bold=True)
 _CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 _WRAP = Alignment(vertical="top", wrap_text=True)
-# Width (in characters) of the entry/exit type columns: long labels wrap
-# on more lines instead of widening the table past the printed page
+# Minimum width (in characters) of the entry/exit type columns: long
+# labels wrap on more lines instead of widening the table past the page
 _TYPE_COLUMN_WIDTH = 13
+# Bold headers are wider than the width Excel counts in characters
+_BOLD_PADDING = 3
 _ROW_HEIGHT = 15
+# Printable area of an A4 landscape page with the margins set by
+# _setup_landscape_print, in points (a bit less in height, for safety)
+_PAGE_WIDTH_PT = 842 - 0.4 * 2 * 72
+_PAGE_HEIGHT_PT = 595 - 0.5 * 2 * 72 - 20
 _SECTION_FILLS = {
     "Entrate": PatternFill("solid", fgColor="FEF3C7"),
     "Uscite": PatternFill("solid", fgColor="DBEAFE"),
@@ -149,20 +156,62 @@ def _fit_column(ws: Worksheet, col: int, values, minimum: int = 8):
     )
 
 
-def _wrapped_lines(text: str | None, width: int) -> int:
-    return len(textwrap.wrap(str(text or ""), width - 2)) or 1
+def _wrapped_lines(text: str | None, width: float) -> int:
+    return len(textwrap.wrap(str(text or ""), int(width) - _BOLD_PADDING)) or 1
 
 
 def _size_type_columns(ws: Worksheet, first_col: int, header_row: int):
-    """Fixed width for the type columns, with the header row (the type
-    labels) as tall as its longest wrapped label."""
-    width = _TYPE_COLUMN_WIDTH
-    lines = 1
-    for col in range(first_col, ws.max_column + 1):
-        ws.column_dimensions[get_column_letter(col)].width = width
-        label = ws.cell(header_row, col).value
-        lines = max(lines, _wrapped_lines(label, width))
+    """Same width for the type columns, enough for the longest word of
+    their labels, with the header row (the type labels) as tall as its
+    longest wrapped label."""
+    columns = range(first_col, ws.max_column + 1)
+    labels = [str(ws.cell(header_row, c).value or "") for c in columns]
+    longest_word = max(
+        (len(w) for label in labels for w in label.split()), default=0
+    )
+    width = max(_TYPE_COLUMN_WIDTH, longest_word + _BOLD_PADDING)
+    for col in columns:
+        dimension = ws.column_dimensions[get_column_letter(col)]
+        # Another table of the sheet may already need it wider
+        dimension.width = max(width, dimension.width or 0)
+    width = min(
+        ws.column_dimensions[get_column_letter(c)].width for c in columns
+    )
+    lines = max(_wrapped_lines(label, width) for label in labels)
     ws.row_dimensions[header_row].height = lines * _ROW_HEIGHT
+
+
+def _page_scale(ws: Worksheet) -> float:
+    """Approximate scale of fitToWidth=1 (Excel: width * 7 + 5 pixels)."""
+    width_pt = sum(
+        ((ws.column_dimensions[get_column_letter(c)].width or 8.43) * 7 + 5)
+        * 0.75
+        for c in range(1, ws.max_column + 1)
+    )
+    return min(1.0, _PAGE_WIDTH_PT / width_pt)
+
+
+def _keep_tables_whole(ws: Worksheet, table_starts: list[int]):
+    """Page break before a table that would not fit in what is left of
+    the page, so that its header is never printed apart from its rows.
+    A table taller than a page still splits, with no header repeated."""
+    page_height = _PAGE_HEIGHT_PT / _page_scale(ws)
+
+    def height(first: int, last: int) -> float:
+        return sum(
+            ws.row_dimensions[r].height or _ROW_HEIGHT
+            for r in range(first, last + 1)
+        )
+
+    # The rows above the first table (the filters) stay with it
+    ends = table_starts[1:] + [ws.max_row + 1]
+    used = height(1, ends[0] - 1) % page_height
+    for start, end in zip(table_starts[1:], ends[1:], strict=True):
+        table = height(start, end - 1)
+        if used + table > page_height and used > 0:
+            ws.row_breaks.append(Break(id=start - 1))
+            used = 0.0
+        used = (used + table) % page_height
 
 
 def _setup_landscape_print(ws: Worksheet, title_rows: str | None = None):
@@ -278,10 +327,12 @@ def _write_overview_summary(
             ]
         )
 
+    table_starts: list[int] = []
     for section in sections:
         ws.append([])
         _write_type_headers(ws, lead, [section])
         header_row = ws.max_row
+        table_starts.append(header_row - 1)
         for city_code, city_name in cities:
             if by_race:
                 for race_id, race_name in races:
@@ -320,6 +371,7 @@ def _write_overview_summary(
         if lines > 1:
             ws.row_dimensions[r].height = lines * _ROW_HEIGHT
 
+    _keep_tables_whole(ws, table_starts)
     _setup_landscape_print(ws)
 
 

@@ -515,6 +515,10 @@ def test_animal_overview_report(report_generator: ReportGenerator):
     assert ws["C7"].alignment.wrap_text
     assert wb["Cane"].page_setup.orientation == "landscape"
     assert wb["Cane"].print_title_rows == "$3:$4"
+    # Both tables fit on the first page: no page break
+    assert not ws.row_breaks.brk
+    # Columns wide enough for the longest word of the labels
+    assert ws.column_dimensions["C"].width >= len("Recupero") + 3
 
 
 def test_animal_overview_report_split_by_city_single_race(
@@ -571,6 +575,35 @@ def test_animal_overview_report_split_by_city_single_race(
         ("ROMA", 1, 1),
         ("Totale", 2, 1),
     ]
+
+
+def test_animal_overview_report_keeps_tables_whole(
+    report_generator: ReportGenerator,
+):
+    """With many comuni the exits table starts on a new page instead of
+    leaving its header at the bottom of the entries page."""
+    cities = {f"C{n:03}": f"Comune {n:02}" for n in range(20)}
+    query = AnimalOverviewQuery(
+        race_ids=["C", "G"],
+        from_date=date(2024, 1, 1),
+        entry_types=[EntryType.rescue],
+        exit_types=[ExitType.adoption],
+    )
+    data = AnimalOverviewResult(
+        entries=[_presence(1, "C000", "C", "R", date(2024, 1, 5))],
+        exits=[_presence(1, "C000", "C", "A", date(2024, 1, 9))],
+        cities=cities,
+        races={"C": "Cane", "G": "Gatto"},
+    )
+
+    _, report = report_generator.generate_animal_overview_report(query, data)
+
+    ws = load_workbook(BytesIO(report))["Riepilogo"]
+    # Filters (4) + blank + 2 header rows + 40 rows + Totale, then the
+    # blank row before the exits table
+    exits_blank_row = 4 + 1 + 2 + 40 + 1 + 1
+    assert ws.cell(exits_blank_row + 1, 3).value == "Uscite"
+    assert [b.id for b in ws.row_breaks.brk] == [exits_blank_row]
 
 
 def test_overview_sheet_name():
