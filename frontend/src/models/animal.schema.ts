@@ -264,7 +264,9 @@ export const animalDaysRequestSchema = z.object({
 export type AnimalDaysRequestSchema = z.infer<typeof animalDaysRequestSchema>
 
 export const animalEntriesReportSchema = animalDaysRequestSchema.extend({
-    entry_type: z.string(),
+    entry_types: z
+        .array(z.string())
+        .min(1, "Selezionare almeno un tipo di ingresso"),
 })
 
 export type AnimalEntriesReportSchema = z.infer<

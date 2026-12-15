@@ -1777,8 +1777,8 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.city_code:
             stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
 
-        if query.entry_type:
-            stmt = stmt.where(AnimalEntry.entry_type == query.entry_type)
+        if query.entry_types:
+            stmt = stmt.where(AnimalEntry.entry_type.in_(query.entry_types))
 
         entries = self.session.execute(stmt).all()
 

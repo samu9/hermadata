@@ -200,7 +200,7 @@ def test_entries_report(
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 12, 31),
-        entry_type=EntryType.rescue,
+        entry_types=[EntryType.rescue],
         city_code="H501",
     )
 

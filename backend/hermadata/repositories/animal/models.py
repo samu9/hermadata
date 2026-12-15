@@ -414,7 +414,8 @@ class AnimalDaysQuery(ExtractionQuery):
 
 
 class AnimalEntriesQuery(ExtractionQuery):
-    entry_type: EntryType | None = None
+    # Empty means every entry type
+    entry_types: list[EntryType] = []
 
 
 class AnimalExitsQuery(ExtractionQuery):

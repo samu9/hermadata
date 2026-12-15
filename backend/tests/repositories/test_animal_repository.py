@@ -909,7 +909,7 @@ def test_count_animal_entries(
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 12, 31),
-        entry_type=EntryType.rescue,
+        entry_types=[EntryType.rescue],
         city_code="H501",
     )
 
@@ -919,6 +919,16 @@ def test_count_animal_entries(
 
     cats_only = query.model_copy(update={"race_ids": ["G"]})
     assert animal_repository.count_animal_entries(cats_only).total == 0
+
+    other_types = query.model_copy(
+        update={"entry_types": [EntryType.confiscation]}
+    )
+    assert animal_repository.count_animal_entries(other_types).total == 0
+
+    all_types = query.model_copy(update={"entry_types": []})
+    assert (
+        animal_repository.count_animal_entries(all_types).total == result.total
+    )
 
 
 def test_temporary_adoption_exit(

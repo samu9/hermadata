@@ -30,6 +30,8 @@ describe('DataExtractionsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Report ingressi')).toBeInTheDocument()
     })
+    // entries report and overview report both pick the entry types
+    expect(screen.getAllByText('Tipi di ingresso')).toHaveLength(2)
   })
 
   it('renders the animal exits report form', async () => {
@@ -44,7 +46,6 @@ describe('DataExtractionsPage', () => {
     await waitFor(() => {
       expect(screen.getByText('Report riepilogativo')).toBeInTheDocument()
     })
-    expect(screen.getByText('Tipi di ingresso')).toBeInTheDocument()
     expect(screen.getByText('Tipi di uscita')).toBeInTheDocument()
     expect(screen.getByText('Comuni')).toBeInTheDocument()
     expect(screen.getByLabelText(/Dividi per comune/)).not.toBeChecked()
