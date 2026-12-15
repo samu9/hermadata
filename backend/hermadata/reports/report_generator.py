@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import textwrap
 from collections import defaultdict
 from datetime import date
 from enum import Enum
@@ -10,6 +11,7 @@ from typing import Annotated
 import openpyxl
 from jinja2 import Environment
 from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import (
     AfterValidator,
@@ -87,7 +89,12 @@ DEFAULT_EXTENSIONS: dict[ReportFormat, str] = {ReportFormat.excel: "xlsx"}
 
 
 _BOLD = Font(bold=True)
-_CENTER = Alignment(horizontal="center", vertical="center")
+_CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
+_WRAP = Alignment(vertical="top", wrap_text=True)
+# Width (in characters) of the entry/exit type columns: long labels wrap
+# on more lines instead of widening the table past the printed page
+_TYPE_COLUMN_WIDTH = 13
+_ROW_HEIGHT = 15
 _SECTION_FILLS = {
     "Entrate": PatternFill("solid", fgColor="FEF3C7"),
     "Uscite": PatternFill("solid", fgColor="DBEAFE"),
@@ -133,6 +140,44 @@ def _autofit(ws: Worksheet):
         ws.column_dimensions[column[0].column_letter].width = min(
             max(width + 2, 10), 50
         )
+
+
+def _fit_column(ws: Worksheet, col: int, values, minimum: int = 8):
+    width = max((len(str(v)) for v in values if v is not None), default=0)
+    ws.column_dimensions[get_column_letter(col)].width = max(
+        width + 2, minimum
+    )
+
+
+def _wrapped_lines(text: str | None, width: int) -> int:
+    return len(textwrap.wrap(str(text or ""), width - 2)) or 1
+
+
+def _size_type_columns(ws: Worksheet, first_col: int, header_row: int):
+    """Fixed width for the type columns, with the header row (the type
+    labels) as tall as its longest wrapped label."""
+    width = _TYPE_COLUMN_WIDTH
+    lines = 1
+    for col in range(first_col, ws.max_column + 1):
+        ws.column_dimensions[get_column_letter(col)].width = width
+        label = ws.cell(header_row, col).value
+        lines = max(lines, _wrapped_lines(label, width))
+    ws.row_dimensions[header_row].height = lines * _ROW_HEIGHT
+
+
+def _setup_landscape_print(ws: Worksheet, title_rows: str | None = None):
+    """A4 landscape, scaled to the page width (as many pages as needed in
+    height), repeating the table header on every printed page."""
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top = ws.page_margins.bottom = 0.5
+    ws.print_options.horizontalCentered = True
+    if title_rows:
+        ws.print_title_rows = title_rows
 
 
 def _overview_period(query: AnimalOverviewQuery) -> str:
@@ -201,8 +246,10 @@ def _write_overview_summary(
     races: list[tuple[str, str]],
     cities: list[tuple[str, str]],
 ):
-    """Filters used, then distinct animals per comune (and race, when
-    more than one is selected) for each entry/exit type."""
+    """Filters used, then a table per section (entries, exits) with the
+    distinct animals per comune (and race, when more than one is
+    selected) for each type. The tables are stacked so that the sheet
+    fits the width of a landscape page."""
     ws.title = "Riepilogo"
     ws.append(["Riepilogo animali"])
     _bold_last_row(ws)
@@ -216,45 +263,64 @@ def _write_overview_summary(
         ]
     )
     ws.append(["Tipi di animale", ", ".join(name for _, name in races)])
-    for section in sections:
-        ws.append(
-            [
-                section.types_title,
-                ", ".join(label for _, label in section.types),
-            ]
-        )
-    ws.append(["Dividi per comune", "Sì" if query.split_by_city else "No"])
-    ws.append([])
+    filter_rows = range(2, ws.max_row + 1)
 
     # With a single race the race column would only repeat it
     by_race = len(races) > 1
-    _write_type_headers(
-        ws, ["Comune"] + (["Tipo animale"] if by_race else []), sections
-    )
+    lead = ["Comune"] + (["Tipo animale"] if by_race else [])
 
-    def row(labels: list[str], **filters):
+    def row(section: _OverviewSection, labels: list[str], **filters):
         ws.append(
             labels
             + [
-                _blank_zero(_count_animals(s.items, type=t, **filters))
-                for s in sections
-                for t, _ in s.types
+                _blank_zero(_count_animals(section.items, type=t, **filters))
+                for t, _ in section.types
             ]
         )
 
-    for city_code, city_name in cities:
-        if by_race:
-            for race_id, race_name in races:
-                row(
-                    [city_name, race_name],
-                    city_code=city_code,
-                    race_id=race_id,
-                )
-        else:
-            row([city_name], city_code=city_code)
-    row(["Totale"] + ([None] if by_race else []))
-    _bold_last_row(ws)
-    _autofit(ws)
+    for section in sections:
+        ws.append([])
+        _write_type_headers(ws, lead, [section])
+        header_row = ws.max_row
+        for city_code, city_name in cities:
+            if by_race:
+                for race_id, race_name in races:
+                    row(
+                        section,
+                        [city_name, race_name],
+                        city_code=city_code,
+                        race_id=race_id,
+                    )
+            else:
+                row(section, [city_name], city_code=city_code)
+        row(section, ["Totale"] + ([None] if by_race else []))
+        _bold_last_row(ws)
+        _size_type_columns(ws, len(lead) + 1, header_row)
+
+    city_names = [name for _, name in cities]
+    _fit_column(ws, 1, ["Tipi di animale", "Comune", *city_names])
+    if by_race:
+        _fit_column(ws, 2, ["Tipo animale"] + [n for _, n in races])
+
+    # The filter values span the whole table width, wrapping when too
+    # long (e.g. many comuni) instead of running past the page
+    last_col = max(ws.max_column, 2)
+    width = sum(
+        ws.column_dimensions[get_column_letter(c)].width or 8
+        for c in range(2, last_col + 1)
+    )
+    for r in filter_rows:
+        if last_col > 2:
+            ws.merge_cells(
+                start_row=r, start_column=2, end_row=r, end_column=last_col
+            )
+        cell = ws.cell(r, 2)
+        cell.alignment = _WRAP
+        lines = _wrapped_lines(cell.value, int(width))
+        if lines > 1:
+            ws.row_dimensions[r].height = lines * _ROW_HEIGHT
+
+    _setup_landscape_print(ws)
 
 
 def _write_daily_sheet(
@@ -296,8 +362,9 @@ def _write_daily_sheet(
     _bold_last_row(ws)
 
     ws.freeze_panes = "B5"
-    _autofit(ws)
     ws.column_dimensions["A"].width = 12
+    _size_type_columns(ws, 2, 4)
+    _setup_landscape_print(ws, title_rows="3:4")
 
 
 class BaseVariables(BaseModel):
