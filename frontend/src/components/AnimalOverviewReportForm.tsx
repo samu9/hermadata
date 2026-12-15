@@ -3,7 +3,6 @@ import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "primereact/button"
 import { Checkbox } from "primereact/checkbox"
-import { MultiSelect } from "primereact/multiselect"
 import { useId, useMemo } from "react"
 import { Controller, FormProvider, useForm } from "react-hook-form"
 import { useMutation } from "react-query"
@@ -21,96 +20,9 @@ import {
 import ComuniMultiAutoComplete from "./forms/city/ComuniMultiAutoComplete"
 import ControlledInputDate from "./forms/ControlledInputDate"
 import ControlledRaceMultiSelect from "./forms/ControlledRaceMultiSelect"
+import ControlledTypesMultiSelect from "./forms/ControlledTypesMultiSelect"
+import LabelWithActions from "./forms/LabelWithActions"
 import { SubTitle } from "./typography"
-
-type TypesFieldName = "entry_types" | "exit_types"
-
-type QuickAction = {
-    label: string
-    onClick: () => void
-    disabled?: boolean
-    title?: string
-}
-
-/** Field label with quick selection links on the right. */
-const LabelWithActions = (props: {
-    htmlFor: string
-    label: string
-    actions: QuickAction[]
-}) => (
-    <div className="flex items-end justify-between gap-3 mb-1">
-        <label
-            className="text-sm font-medium text-surface-700"
-            htmlFor={props.htmlFor}
-        >
-            {props.label}
-        </label>
-        <div className="flex gap-3 text-xs">
-            {props.actions.map((action) => (
-                <button
-                    key={action.label}
-                    type="button"
-                    onClick={action.onClick}
-                    disabled={action.disabled}
-                    title={action.title}
-                    className="text-primary-600 hover:underline disabled:text-surface-400 disabled:no-underline disabled:cursor-not-allowed"
-                >
-                    {action.label}
-                </button>
-            ))}
-        </div>
-    </div>
-)
-
-const TypesMultiSelect = (props: {
-    name: TypesFieldName
-    label: string
-    options?: { id: string; label: string }[]
-}) => {
-    const inputId = useId()
-    return (
-        <Controller<AnimalOverviewReportSchema, TypesFieldName>
-            name={props.name}
-            render={({ field }) => (
-                <div>
-                    <LabelWithActions
-                        htmlFor={inputId}
-                        label={props.label}
-                        actions={[
-                            {
-                                label: "Tutti",
-                                onClick: () =>
-                                    field.onChange(
-                                        (props.options ?? []).map((o) => o.id),
-                                    ),
-                                disabled:
-                                    !props.options?.length ||
-                                    field.value.length === props.options.length,
-                            },
-                            {
-                                label: "Nessuno",
-                                onClick: () => field.onChange([]),
-                                disabled: field.value.length === 0,
-                            },
-                        ]}
-                    />
-                    <MultiSelect
-                        inputId={inputId}
-                        value={field.value}
-                        onChange={(event) => field.onChange(event.value)}
-                        onBlur={field.onBlur}
-                        options={props.options}
-                        optionLabel="label"
-                        optionValue="id"
-                        placeholder="Nessuno (sezione esclusa)"
-                        display="chip"
-                        className="w-full"
-                    />
-                </div>
-            )}
-        />
-    )
-}
 
 const AnimalOverviewReportForm = () => {
     const entryTypesQuery = useEntryTypesQuery()
@@ -264,15 +176,17 @@ const AnimalOverviewReportForm = () => {
                                 </div>
                             )}
                         />
-                        <TypesMultiSelect
+                        <ControlledTypesMultiSelect
                             name="entry_types"
                             label="Tipi di ingresso"
                             options={entryTypesQuery.data}
+                            placeholder="Nessuno (sezione esclusa)"
                         />
-                        <TypesMultiSelect
+                        <ControlledTypesMultiSelect
                             name="exit_types"
                             label="Tipi di uscita"
                             options={exitTypesQuery.data}
+                            placeholder="Nessuno (sezione esclusa)"
                         />
                     </div>
                     {isDirty && errorMessages.length > 0 && (
