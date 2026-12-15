@@ -62,6 +62,10 @@ const ApiEndpoints = {
         getById: (id: number) => `/adopter/${id}`,
         update: (id: number) => `/adopter/${id}`,
         search: "/adopter/search",
+        profile: (id: number) => `/adopter/${id}/profile`,
+        adoptions: (id: number) => `/adopter/${id}/adoptions`,
+        documents: (id: number) => `/adopter/${id}/documents`,
+        activity: (id: number) => `/adopter/${id}/activity`,
     },
     adoption: {
         create: "/adoption",

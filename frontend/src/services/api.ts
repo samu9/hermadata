@@ -9,6 +9,14 @@ import {
 } from "../models/activity.schema"
 import {
     Adopter,
+    AdopterActivity,
+    adopterActivitySchema,
+    AdopterAdoption,
+    adopterAdoptionSchema,
+    AdopterDocument,
+    adopterDocumentSchema,
+    AdopterProfile,
+    adopterProfileSchema,
     adopterSchema,
     AdopterSearch,
     NewAdopter,
@@ -607,7 +615,37 @@ class ApiService {
             query,
         )
 
+        // Not parsed: adopterSchema carries the form validation rules
+        // (phone length, fiscal code...) that legacy rows may not meet.
         return result
+    }
+
+    async getAdopterProfile(id: number): Promise<AdopterProfile> {
+        const result = await this.get<AdopterProfile>(
+            ApiEndpoints.adopter.profile(id),
+        )
+        return adopterProfileSchema.parse(result)
+    }
+
+    async getAdopterAdoptions(id: number): Promise<AdopterAdoption[]> {
+        const result = await this.get<AdopterAdoption[]>(
+            ApiEndpoints.adopter.adoptions(id),
+        )
+        return z.array(adopterAdoptionSchema).parse(result)
+    }
+
+    async getAdopterDocuments(id: number): Promise<AdopterDocument[]> {
+        const result = await this.get<AdopterDocument[]>(
+            ApiEndpoints.adopter.documents(id),
+        )
+        return z.array(adopterDocumentSchema).parse(result)
+    }
+
+    async getAdopterActivity(id: number): Promise<AdopterActivity[]> {
+        const result = await this.get<AdopterActivity[]>(
+            ApiEndpoints.adopter.activity(id),
+        )
+        return z.array(adopterActivitySchema).parse(result)
     }
 
     async newAnimalAdoption(data: NewAnimalAdoption) {

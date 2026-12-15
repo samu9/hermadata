@@ -106,3 +106,38 @@ def test_search_adopter(
     m = AdopterModel.model_validate(stored, from_attributes=True)
 
     assert m in parsed.items
+
+
+def test_adopter_profile_endpoints(app: TestClient, make_adopter):
+    adopter_id = make_adopter()
+
+    profile = app.get(f"/adopter/{adopter_id}/profile")
+    assert profile.status_code == 200
+    content = profile.json()
+    assert content["id"] == adopter_id
+    assert content["residence_city_name"]
+    assert content["adoptions_count"] == 0
+
+    assert app.get(f"/adopter/{adopter_id}/adoptions").json() == []
+    assert app.get(f"/adopter/{adopter_id}/documents").json() == []
+
+    activity = app.get(f"/adopter/{adopter_id}/activity").json()
+    assert [a["kind"] for a in activity] == ["adopter_created"]
+
+
+def test_adopter_profile_not_found(app: TestClient):
+    assert app.get("/adopter/999999999/profile").status_code == 404
+    assert app.get("/adopter/999999999/activity").status_code == 404
+    assert app.get("/adopter/999999999").status_code == 404
+
+
+def test_adopter_free_text_search(app: TestClient, make_adopter):
+    make_adopter()
+
+    response = app.get("/adopter/search", params={"q": "rossi mario"})
+    assert response.status_code == 200
+    content = response.json()
+    assert content["total"] >= 1
+    assert {"adoptions_count", "active_adoptions_count", "province"} <= set(
+        content["items"][0]
+    )

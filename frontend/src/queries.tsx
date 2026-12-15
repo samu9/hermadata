@@ -149,7 +149,33 @@ export const useExitTypesQuery = () =>
 export const useAdopterSearchQuery = (queryData: AdopterSearch) =>
     useQuery(["adopter-search", queryData], {
         queryFn: () => apiService.searchAdopter(queryData),
-        staleTime: Infinity,
+        keepPreviousData: true,
+        staleTime: 30_000,
+    })
+
+export const useAdopterProfileQuery = (id: number) =>
+    useQuery(["adopter-profile", id], {
+        queryFn: () => apiService.getAdopterProfile(id),
+        enabled: Number.isFinite(id),
+        retry: false,
+    })
+
+export const useAdopterAdoptionsQuery = (id: number) =>
+    useQuery(["adopter-adoptions", id], {
+        queryFn: () => apiService.getAdopterAdoptions(id),
+        enabled: Number.isFinite(id),
+    })
+
+export const useAdopterDocumentsQuery = (id: number, enabled = true) =>
+    useQuery(["adopter-documents", id], {
+        queryFn: () => apiService.getAdopterDocuments(id),
+        enabled: enabled && Number.isFinite(id),
+    })
+
+export const useAdopterActivityQuery = (id: number, enabled = true) =>
+    useQuery(["adopter-activity", id], {
+        queryFn: () => apiService.getAdopterActivity(id),
+        enabled: enabled && Number.isFinite(id),
     })
 
 export const useAdopterQuery = (id: number | null | undefined) =>

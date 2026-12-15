@@ -14,9 +14,10 @@ import ControlledInputText from "../forms/ControlledInputText"
 
 type Props = {
     adopter: Adopter
+    onSaved?: (adopter: Adopter) => void
 }
 
-const EditAdopterForm = ({ adopter }: Props) => {
+const EditAdopterForm = ({ adopter, onSaved }: Props) => {
     const form = useForm<NewAdopter>({
         resolver: zodResolver(newAdopterSchema),
         defaultValues: {
@@ -38,12 +39,19 @@ const EditAdopterForm = ({ adopter }: Props) => {
         mutationKey: ["update-adopter", adopter.id],
         mutationFn: (data: NewAdopter) =>
             apiService.updateAdopter(adopter.id, data),
-        onSuccess: () => {
+        onSuccess: (saved) => {
             queryClient.invalidateQueries({
                 queryKey: ["adopter", adopter.id],
             })
+            queryClient.invalidateQueries({
+                queryKey: ["adopter-profile", adopter.id],
+            })
+            queryClient.invalidateQueries({
+                queryKey: ["adopter-activity", adopter.id],
+            })
             queryClient.invalidateQueries({ queryKey: ["adopter-search"] })
             toastService.showSuccess("Adottante aggiornato")
+            onSaved?.(saved)
         },
         onError: (error: AxiosError) => {
             if (error.response?.data) {
