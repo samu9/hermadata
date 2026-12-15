@@ -1780,6 +1780,10 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.entry_types:
             stmt = stmt.where(AnimalEntry.entry_type.in_(query.entry_types))
 
+        stmt = stmt.order_by(
+            AnimalEntry.entry_date, Race.name, Animal.name, AnimalEntry.id
+        )
+
         entries = self.session.execute(stmt).all()
 
         result = AnimalReportResult[AnimalEntriesItem](

@@ -931,6 +931,33 @@ def test_count_animal_entries(
     )
 
 
+def test_count_animal_entries_ordered_by_date(
+    empty_db,
+    animal_repository: SQLAnimalRepository,
+    make_animal,
+):
+    from hermadata.repositories.animal.models import AnimalEntriesQuery
+
+    for entry_date in (date(2024, 3, 1), date(2024, 1, 5), date(2024, 2, 9)):
+        animal_id = make_animal()
+        animal_repository.complete_entry(
+            animal_id, CompleteEntryModel(entry_date=entry_date)
+        )
+
+    result = animal_repository.count_animal_entries(
+        AnimalEntriesQuery(
+            race_ids=["C", "G"],
+            from_date=date(2024, 1, 1),
+            to_date=date(2024, 12, 31),
+            city_code="H501",
+        )
+    )
+
+    dates = [item.entry_date for item in result.items]
+    assert dates == sorted(dates)
+    assert len(dates) == 3
+
+
 def test_temporary_adoption_exit(
     db_session: Session,
     animal_repository: SQLAnimalRepository,

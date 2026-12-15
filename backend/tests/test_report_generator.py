@@ -149,9 +149,11 @@ def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
     rows = list(sheet.rows)
     assert len(rows) == 2
 
-    assert rows[1][0].value == "Cane"
-    assert rows[1][1].value == "Dino"
-    assert rows[1][4].value == "M"
+    assert rows[0][0].value == "Data ingresso"
+    assert rows[1][0].value.date() == date(2024, 1, 2)
+    assert rows[1][1].value == "Cane"
+    assert rows[1][2].value == "Dino"
+    assert rows[1][5].value == "M"
 
 
 @pytest.mark.parametrize(
