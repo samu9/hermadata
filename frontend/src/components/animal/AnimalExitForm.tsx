@@ -9,6 +9,7 @@ import ControlledInputDate from "../forms/ControlledInputDate"
 import { Checkbox } from "primereact/checkbox"
 import { useEffect, useRef, useState } from "react"
 import {
+    useAnimalEntriesQuery,
     useAnimalQuery,
     useExitTypesQuery,
     useAdopterQuery,
@@ -26,10 +27,19 @@ import { useFormPersist } from "../../hooks/useFormPersist"
 import { useToolbar } from "../../contexts/Toolbar"
 import ExitDetentionSteps from "./ExitDetentionSteps"
 import { filterExitTypesByRace } from "../../utils/exitTypes"
+import { findLaterStays, formatDayKey } from "../../utils/pastStay"
+import PastStayAlert from "./PastStayAlert"
 
 const AnimalExitForm = () => {
     const { id } = useParams()
     const animalQuery = useAnimalQuery(id!)
+    const entriesQuery = useAnimalEntriesQuery(id!)
+    // Exiting a back-filled past stay: the latest stay becomes current
+    // again once the exit is saved.
+    const laterStays = findLaterStays(
+        entriesQuery.data,
+        animalQuery.data?.entry_date,
+    )
 
     const queryClient = useQueryClient()
 
@@ -91,6 +101,11 @@ const AnimalExitForm = () => {
             queryClient.invalidateQueries({
                 queryKey: ["animal-search"],
             })
+            queryClient.invalidateQueries(["animal-entries", id])
+            if (laterStays) {
+                // The current stay changed: reload the whole record.
+                queryClient.invalidateQueries(["animal", id])
+            }
             //@ts-ignore: types Updater and Animal are not compatible
             queryClient.setQueryData(["animal", id], (old: Animal) => ({
                 ...old,
@@ -166,6 +181,19 @@ const AnimalExitForm = () => {
                         <h3 className="text-lg font-semibold text-gray-900 mb-4">
                             Informazioni Uscita
                         </h3>
+                        {laterStays && (
+                            <PastStayAlert
+                                title="Uscita di una permanenza passata"
+                                className="mb-4"
+                            >
+                                Questa non è la permanenza attuale
+                                dell'animale. La data di uscita non può essere
+                                successiva al {formatDayKey(laterStays.next)}{" "}
+                                (ingresso successivo). Dopo il salvataggio la
+                                scheda tornerà alla permanenza del{" "}
+                                {formatDayKey(laterStays.latest)}.
+                            </PastStayAlert>
+                        )}
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <ControlledInputDate<AnimalExit>
                                 fieldName="exit_date"
