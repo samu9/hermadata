@@ -6,6 +6,8 @@ from hermadata.errors import InvalidFiscalCodeException
 from hermadata.repositories.animal.animal_repository import (
     AnimalWithoutChipCodeException,
     EntryNotCompleteException,
+    EntryOverlapException,
+    ExitOverlapException,
     ExitTypeNotAllowedForRaceException,
     MoveBeforeEntryException,
     NoRequiredExitDataException,
@@ -25,6 +27,10 @@ API_ERROR_MESSAGES = {
     InvalidFiscalCodeException: "Codice fiscale non valido.",
     ExitTypeNotAllowedForRaceException: "Tipo di uscita non consentito "
     "per la razza dell'animale.",
+    EntryOverlapException: "La data di ingresso cade in una permanenza "
+    "già registrata per questo animale.",
+    ExitOverlapException: "La data di uscita è successiva all'ingresso "
+    "seguente dell'animale.",
 }
 DEFAULT_MESSAGE = "Qualcosa è andato storto, riprova più tardi"
 

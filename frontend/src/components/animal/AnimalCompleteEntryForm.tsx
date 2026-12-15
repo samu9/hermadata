@@ -10,6 +10,9 @@ import {
 } from "../../models/animal.schema"
 import ControlledInputDate from "../forms/ControlledInputDate"
 import { useLoader } from "../../contexts/Loader"
+import { useAnimalEntriesQuery } from "../../queries"
+import { findLaterStays, formatDayKey } from "../../utils/pastStay"
+import PastStayAlert from "./PastStayAlert"
 
 type Props = {
     animal_id: string
@@ -36,6 +39,7 @@ const AnimalCompleteEntryForm = (props: Props) => {
             stopLoading()
         },
         onSuccess: (data, variables) => {
+            queryClient.invalidateQueries(["animal-entries", props.animal_id])
             queryClient.setQueryData(
                 ["animal", props.animal_id],
                 //@ts-ignore: types Updater and Animal are not compatible
@@ -51,7 +55,9 @@ const AnimalCompleteEntryForm = (props: Props) => {
     const onSubmit = (data: AnimalCompleteEntry) => {
         completeEntryMutation.mutate(data)
     }
-    const { handleSubmit, reset, setValue } = form
+    const { handleSubmit, watch } = form
+    const entriesQuery = useAnimalEntriesQuery(props.animal_id)
+    const laterStays = findLaterStays(entriesQuery.data, watch("entry_date"))
     return (
         <div className="">
             <FormProvider {...form}>
@@ -64,6 +70,16 @@ const AnimalCompleteEntryForm = (props: Props) => {
                         label="Data ingresso"
                         className="w-48"
                     />
+
+                    {laterStays && (
+                        <PastStayAlert title="Stai inserendo una permanenza passata">
+                            La data è precedente alla permanenza del{" "}
+                            {formatDayKey(laterStays.latest)}, che resterà la
+                            permanenza attuale dell'animale. Dopo aver
+                            registrato l'uscita di questa permanenza la scheda
+                            tornerà a mostrare quella attuale.
+                        </PastStayAlert>
+                    )}
 
                     <Button severity="warning">Conferma</Button>
                 </form>
