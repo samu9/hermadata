@@ -32,7 +32,7 @@ The container listens on `127.0.0.1:$BACKEND_PORT` only, restarts on its own
 | Stage | Domain | `DEPLOY_DIR` | `BACKEND_PORT` | `WWW_DIR` | `AWS_PROFILE` |
 | --- | --- | --- | --- | --- | --- |
 | test | `test.data.rifugiohermada.it` | `/opt/hermadata-test` | `8889` | `/var/www/hermadata-test` | `hermadata-test` |
-| prod | `data.rifugiohermada.it` | `/opt/hermadata-prod` | `8888` | `/var/www/hermadata` | `hermadata` |
+| prod | `data.rifugiohermada.it` | `/opt/hermadata-prod` | `8890` | `/var/www/hermadata` | `hermadata` |
 
 Prod still runs on pm2 from `/opt/hermadata` (deployed by `deploy.yml`)
 until it is moved over, see [Moving prod to Docker](#moving-prod-to-docker).
@@ -165,20 +165,59 @@ does not roll back migrations. To only switch the running image, set
 
 ## Moving prod to Docker
 
-Do this once the test stage has run well for a while.
+The container starts on port 8890 while pm2 keeps serving 8888. Traffic only
+moves when nginx is switched, so there is no downtime, and switching nginx
+back is the rollback.
 
-1. `sudo mkdir /opt/hermadata-prod && sudo chown cs:cs /opt/hermadata-prod`
-2. `cp /opt/hermadata/.env /opt/hermadata-prod/app.env`, then set
-   `STAGE=prod` in it and `chmod 600` it.
-3. Create the `prod` GitHub environment (values in the stages table, with
-   `BACKEND_URL=https://data.rifugiohermada.it/api`, plus a required
-   reviewer).
-4. Stop pm2 right before deploying, because both use port 8888:
-   `pm2 stop hermadata-backend && pm2 save`.
-5. Run **Deploy (Docker)** with stage `prod` and component `both`.
-6. Check that the site works and that `ss -ltn | grep 8888` shows `127.0.0.1`.
-   If anything breaks, `docker compose down` and `pm2 start hermadata-backend`
-   bring the old setup back.
-7. When it has been stable: `pm2 delete hermadata-backend && pm2 save`,
-   delete `deploy.yml` and `ecosystem.config.js`, and archive
+1. **Directory and settings** on the droplet:
+
+   ```bash
+   sudo mkdir /opt/hermadata-prod && sudo chown cs:cs /opt/hermadata-prod
+   cp /opt/hermadata/.env /opt/hermadata-prod/app.env
+   sed -i 's/^STAGE=.*/STAGE=prod/' /opt/hermadata-prod/app.env
+   chmod 600 /opt/hermadata-prod/app.env
+   ```
+
+2. **GitHub environment `prod`** with the variables from the stages table
+   (`BACKEND_PORT=8890`, `AWS_PROFILE=hermadata`,
+   `BACKEND_URL=https://data.rifugiohermada.it/api`), plus a required
+   reviewer.
+
+3. **Deploy the backend only:** Deploy (Docker), stage `prod`, component
+   `backend`. The first run fails at `docker compose pull` while the GHCR
+   package is private: make it public and re-run the failed job. pm2 keeps
+   serving throughout.
+
+4. **Check the container** before it gets traffic:
+
+   ```bash
+   cd /opt/hermadata-prod && docker compose ps        # healthy
+   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8890/openapi.json
+   docker compose logs --tail 50
+   ```
+
+5. **Switch nginx** to the container:
+
+   ```bash
+   sudo sed -i 's#http://localhost:8888#http://127.0.0.1:8890#' \
+       /etc/nginx/sites-enabled/data.rifugiohermada.it
+   sudo nginx -t && sudo systemctl reload nginx
+   ```
+
+6. **Stop pm2** and test the site (log in, open an animal, generate a PDF,
+   open a document):
+
+   ```bash
+   pm2 stop hermadata-backend && pm2 save
+   ```
+
+   Rollback: `pm2 start hermadata-backend`, put `localhost:8888` back in the
+   vhost and reload nginx.
+
+7. **Deploy the frontend:** Deploy (Docker), stage `prod`, component
+   `frontend`.
+
+8. **Clean up** after a few quiet days: `pm2 delete hermadata-backend &&
+   pm2 save`, delete `deploy.yml` and `ecosystem.config.js` from the repo
+   (a deploy.yml run would bring the old pm2 app back), and archive
    `/opt/hermadata`.
