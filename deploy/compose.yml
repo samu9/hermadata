@@ -1,0 +1,31 @@
+# One hermadata backend stage (test or prod) on the droplet.
+#
+# The "Deploy" workflow copies this file into the stage's DEPLOY_DIR and
+# writes the .env next to it, which compose only uses to fill in the
+# variables below (IMAGE, IMAGE_TAG, BACKEND_PORT, AWS_PROFILE). The
+# application settings live in app.env in the same directory: it holds the
+# secrets, is created by hand once and is never written by CI.
+# See docs/DOCKER_DEPLOY.md.
+
+services:
+  backend:
+    image: ${IMAGE:-ghcr.io/samu9/hermadata-backend}:${IMAGE_TAG:?IMAGE_TAG must be set}
+    restart: unless-stopped
+    # Bound to localhost only: nginx on the host is the public entry point.
+    # (Docker-published ports bypass ufw, so this binding is what matters.)
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:?BACKEND_PORT must be set}:8888"
+    environment:
+      ENV_PATH: /run/hermadata/app.env
+      AWS_PROFILE: ${AWS_PROFILE:-hermadata}
+      AWS_CONFIG_FILE: /run/aws/config
+      AWS_SHARED_CREDENTIALS_FILE: /run/aws/credentials
+    volumes:
+      - ./app.env:/run/hermadata/app.env:ro
+      - ${AWS_DIR:-${HOME}/.aws}:/run/aws:ro
+    mem_limit: ${MEM_LIMIT:-384m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
