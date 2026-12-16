@@ -1,0 +1,42 @@
+# nginx vhost for one hermadata stage. Fill in the three placeholders, put
+# it in /etc/nginx/sites-available/ and let certbot add TLS:
+#
+#   sed -e 's/{{SERVER_NAME}}/test.data.rifugiohermada.it/g' \
+#       -e 's#{{WWW_DIR}}#/var/www/hermadata-test#g' \
+#       -e 's/{{BACKEND_PORT}}/8889/g' \
+#       deploy/nginx/hermadata.conf.template
+#
+# Same routing as the prod vhost: /api/ is proxied with the prefix
+# stripped, /document/ as is, everything else is the SPA.
+
+server {
+    listen 80;
+    server_name {{SERVER_NAME}};
+
+    root {{WWW_DIR}};
+    index index.html;
+
+    client_max_body_size 10M;
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:{{BACKEND_PORT}}/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location /document/ {
+        proxy_pass http://127.0.0.1:{{BACKEND_PORT}};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}
