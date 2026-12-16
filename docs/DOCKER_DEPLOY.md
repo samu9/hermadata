@@ -9,6 +9,7 @@ The frontend is still a static build that nginx serves.
 | --- | --- |
 | Image | `backend/Dockerfile`, tagged with the commit SHA and the stage name |
 | Compose file | `deploy/compose.yml`, copied to `$DEPLOY_DIR/compose.yml` by CI |
+| Deploy script | `deploy/deploy.sh`, copied next to it and run by CI (writes `.env`, migrates, starts) |
 | App settings (secrets) | `$DEPLOY_DIR/app.env`, written by hand, never by CI |
 | Compose variables | `$DEPLOY_DIR/.env`, rewritten by CI on every deploy |
 | nginx vhost | `deploy/nginx/hermadata.conf.template` |
