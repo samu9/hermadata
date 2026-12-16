@@ -53,5 +53,10 @@ EXPOSE 8888
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD ["python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8888), timeout=4).close()"]
 
+# nginx on the host reaches the container through the Docker gateway, not
+# 127.0.0.1, so uvicorn would ignore X-Forwarded-For and log the gateway IP.
+# Trusting every peer is safe: compose publishes the port on 127.0.0.1 only,
+# so nginx is the only thing that can connect.
 CMD ["uvicorn", "hermadata.main:app", "--host", "0.0.0.0", "--port", "8888", \
+     "--forwarded-allow-ips", "*", \
      "--log-config", "/app/log-configs.json"]
