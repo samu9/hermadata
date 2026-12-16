@@ -1698,7 +1698,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                 AnimalEntry.entry_date <= query.to_date,
                 or_(
                     AnimalEntry.exit_date.is_(None),
-                    AnimalEntry.exit_date > query.from_date,
+                    AnimalEntry.exit_date >= query.from_date,
                 ),
                 AnimalEntry.origin_city_code == query.city_code,
                 AnimalEntry.entry_type.not_in(PRO_BONO_ENTRY_TYPES),
