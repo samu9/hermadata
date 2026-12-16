@@ -1777,8 +1777,12 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.city_code:
             stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
 
-        if query.entry_type:
-            stmt = stmt.where(AnimalEntry.entry_type == query.entry_type)
+        if query.entry_types:
+            stmt = stmt.where(AnimalEntry.entry_type.in_(query.entry_types))
+
+        stmt = stmt.order_by(
+            AnimalEntry.entry_date, Race.name, Animal.name, AnimalEntry.id
+        )
 
         entries = self.session.execute(stmt).all()
 
@@ -1837,8 +1841,12 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.city_code:
             stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
 
-        if query.exit_type:
-            stmt = stmt.where(AnimalEntry.exit_type == query.exit_type)
+        if query.exit_types:
+            stmt = stmt.where(AnimalEntry.exit_type.in_(query.exit_types))
+
+        stmt = stmt.order_by(
+            AnimalEntry.exit_date, Race.name, Animal.name, AnimalEntry.id
+        )
 
         exits = self.session.execute(stmt).all()
 
