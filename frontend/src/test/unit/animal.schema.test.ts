@@ -9,6 +9,7 @@ import {
   animalLogSchema,
   animalOverviewReportSchema,
   animalEntriesReportSchema,
+  animalExitsReportSchema,
 } from '../../models/animal.schema'
 
 describe('animalSchema', () => {
@@ -299,5 +300,32 @@ describe('animalEntriesReportSchema', () => {
     })
     expect(result.success).toBe(false)
     expect(result.error?.issues[0].path).toEqual(['entry_types'])
+  })
+})
+
+describe('animalExitsReportSchema', () => {
+  const base = {
+    race_ids: ['C'],
+    from_date: '2024-01-01',
+    to_date: '2024-12-31',
+    city_code: 'H501',
+  }
+
+  it('accepts several exit types', () => {
+    const result = animalExitsReportSchema.safeParse({
+      ...base,
+      exit_types: ['A', 'D'],
+    })
+    expect(result.success).toBe(true)
+    expect(result.data?.exit_types).toEqual(['A', 'D'])
+  })
+
+  it('requires at least one exit type', () => {
+    const result = animalExitsReportSchema.safeParse({
+      ...base,
+      exit_types: [],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0].path).toEqual(['exit_types'])
   })
 })

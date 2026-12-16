@@ -419,7 +419,8 @@ class AnimalEntriesQuery(ExtractionQuery):
 
 
 class AnimalExitsQuery(ExtractionQuery):
-    exit_type: ExitType | None = None
+    # Empty means every exit type
+    exit_types: list[ExitType] = []
 
 
 class AnimalOverviewQuery(BaseModel):

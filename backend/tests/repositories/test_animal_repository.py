@@ -545,7 +545,7 @@ def test_count_exits(
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 2, 1),
-        exit_type=ExitType.death,
+        exit_types=[ExitType.death],
         city_code="H501",
     )
 
@@ -558,11 +558,19 @@ def test_count_exits(
     cats_only = query.model_copy(update={"race_ids": ["G"]})
     assert animal_repository.count_animal_exits(cats_only).total == 0
 
+    other_types = query.model_copy(
+        update={"exit_types": [ExitType.adoption, ExitType.disappeared]}
+    )
+    assert animal_repository.count_animal_exits(other_types).total == 0
+
+    all_types = query.model_copy(update={"exit_types": []})
+    assert animal_repository.count_animal_exits(all_types).total == 1
+
     query = AnimalExitsQuery(
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 4, 1),
-        exit_type=ExitType.death,
+        exit_types=[ExitType.death],
         city_code="H501",
     )
 

@@ -1841,8 +1841,8 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.city_code:
             stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
 
-        if query.exit_type:
-            stmt = stmt.where(AnimalEntry.exit_type == query.exit_type)
+        if query.exit_types:
+            stmt = stmt.where(AnimalEntry.exit_type.in_(query.exit_types))
 
         exits = self.session.execute(stmt).all()
 

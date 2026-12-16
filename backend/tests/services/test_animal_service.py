@@ -222,7 +222,7 @@ def test_exits_report(
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 12, 31),
-        exit_type=ExitType.adoption,
+        exit_types=[ExitType.adoption],
         city_code="H501",
     )
 

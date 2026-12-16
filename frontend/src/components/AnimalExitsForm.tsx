@@ -2,8 +2,7 @@ import { faDownload } from "@fortawesome/free-solid-svg-icons"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { Button } from "primereact/button"
-import { Dropdown } from "primereact/dropdown"
-import { Controller, FormProvider, useForm } from "react-hook-form"
+import { FormProvider, useForm } from "react-hook-form"
 import { useMutation } from "react-query"
 import { apiService } from "../main"
 import {
@@ -14,13 +13,14 @@ import { useExitTypesQuery } from "../queries"
 import ControlledCityPicker from "./forms/city/ControlledCityPicker"
 import ControlledInputDate from "./forms/ControlledInputDate"
 import ControlledRaceMultiSelect from "./forms/ControlledRaceMultiSelect"
+import ControlledTypesMultiSelect from "./forms/ControlledTypesMultiSelect"
 import { SubTitle } from "./typography"
 
 const AnimalExitsForm = () => {
     const exitTypesQuery = useExitTypesQuery()
 
     const form = useForm<AnimalExitsReportSchema>({
-        defaultValues: { race_ids: [] },
+        defaultValues: { race_ids: [], exit_types: [] },
         resolver: zodResolver(animalExitsReportSchema),
     })
 
@@ -68,28 +68,14 @@ const AnimalExitsForm = () => {
                             fieldName="city_code"
                             className="w-full"
                         />
-                        <Controller
-                            name="exit_type"
-                            control={form.control}
-                            render={({ field }) => (
-                                <div className="w-full md:col-span-2">
-                                    <label
-                                        className="block text-sm font-medium mb-1 text-surface-700"
-                                        htmlFor={field.name}
-                                    >
-                                        Tipo di uscita
-                                    </label>
-                                    <Dropdown
-                                        {...field}
-                                        options={exitTypesQuery.data}
-                                        optionLabel="label"
-                                        optionValue="id"
-                                        placeholder="Seleziona"
-                                        className="w-full"
-                                    />
-                                </div>
-                            )}
-                        />
+                        <div className="md:col-span-2">
+                            <ControlledTypesMultiSelect
+                                name="exit_types"
+                                label="Tipi di uscita"
+                                options={exitTypesQuery.data}
+                                placeholder="Seleziona almeno un tipo"
+                            />
+                        </div>
                     </div>
                     <div className="mt-6 flex justify-end">
                         <Button
