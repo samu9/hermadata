@@ -199,7 +199,7 @@ back is the rollback.
 5. **Switch nginx** to the container:
 
    ```bash
-   sudo sed -i 's#http://localhost:8888#http://127.0.0.1:8890#' \
+   sudo sed -i -E 's#http://(localhost|127\.0\.0\.1):8888#http://127.0.0.1:8890#' \
        /etc/nginx/sites-enabled/data.rifugiohermada.it
    sudo nginx -t && sudo systemctl reload nginx
    ```
