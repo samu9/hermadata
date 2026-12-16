@@ -415,7 +415,8 @@ def test_count_days(
         )
     )
 
-    assert result.total_days == 10 + 5
+    # first animal: its first stay exits on the 10th, which still counts
+    assert result.total_days == 1 + 10 + 5
 
 
 def test_count_days_same_day(
@@ -1562,3 +1563,52 @@ def test_get_animal_overview_filters(
 def test_animal_overview_query_validation(kwargs):
     with pytest.raises(ValueError):
         AnimalOverviewQuery(race_ids=["C"], **kwargs)
+
+
+@pytest.mark.parametrize("split_day", [2, 9, 10, 11, 15])
+def test_count_days_is_additive_over_split_periods(
+    animal_repository: SQLAnimalRepository,
+    make_animal,
+    complete_animal_data,
+    split_day: int,
+):
+    # each run uses its own month so that runs do not interfere
+    month = split_day % 12 + 1
+    whole = AnimalDaysQuery(
+        race_ids=["C"],
+        from_date=date(2035, month, 1),
+        to_date=date(2035, month, 28),
+        city_code="H501",
+    )
+    before = whole.model_copy(
+        update={"to_date": date(2035, month, split_day - 1)}
+    )
+    after = whole.model_copy(
+        update={"from_date": date(2035, month, split_day)}
+    )
+
+    def totals():
+        return [
+            animal_repository.count_animal_days(q).total_days
+            for q in (whole, before, after)
+        ]
+
+    base_whole, base_before, base_after = totals()
+
+    animal_id = make_animal()
+    complete_animal_data(animal_id)
+    animal_repository.complete_entry(
+        animal_id, CompleteEntryModel(entry_date=date(2035, month, 1))
+    )
+    animal_repository.exit(
+        animal_id,
+        AnimalExit(
+            exit_date=date(2035, month, 10), exit_type=ExitType.disappeared
+        ),
+    )
+
+    t_whole, t_before, t_after = totals()
+
+    # stay from the 1st to the 10th: 9 days (2..10)
+    assert t_whole - base_whole == 9
+    assert (t_before - base_before) + (t_after - base_after) == 9
