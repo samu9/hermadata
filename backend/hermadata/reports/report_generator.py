@@ -730,24 +730,24 @@ class ReportGenerator:
         ws = wb.active
         ws.append(
             [
+                "Data uscita",
                 "Tipo",
                 "Nome",
                 "Chip",
                 "Data nascita",
                 "Sesso",
-                "Data uscita",
                 "Tipo uscita",
             ]
         )
         for d in data.items:
             ws.append(
                 [
+                    d.exit_date,
                     d.animal_race,
                     d.animal_name,
                     d.animal_chip_code,
                     d.animal_birth_date,
                     d.animal_sex,
-                    d.exit_date,
                     EXIT_TYPE_LABELS[d.exit_type],
                 ]
             )

@@ -577,7 +577,11 @@ def test_count_exits(
     result = animal_repository.count_animal_exits(query)
 
     assert result.total == 2
-    assert result.items[1].exit_date == date(2024, 3, 1)
+    # sorted by exit date
+    assert [i.exit_date for i in result.items] == [
+        date(2024, 1, 3),
+        date(2024, 3, 1),
+    ]
 
 
 def test_add_medical_activity_and_records(

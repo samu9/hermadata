@@ -1844,6 +1844,10 @@ class SQLAnimalRepository(SQLBaseRepository):
         if query.exit_types:
             stmt = stmt.where(AnimalEntry.exit_type.in_(query.exit_types))
 
+        stmt = stmt.order_by(
+            AnimalEntry.exit_date, Race.name, Animal.name, AnimalEntry.id
+        )
+
         exits = self.session.execute(stmt).all()
 
         result = AnimalReportResult[AnimalExitsItem](
