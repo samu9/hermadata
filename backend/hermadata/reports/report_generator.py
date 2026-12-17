@@ -10,7 +10,7 @@ from typing import Annotated
 
 import openpyxl
 from jinja2 import Environment
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.worksheet import Worksheet
@@ -91,21 +91,35 @@ DEFAULT_EXTENSIONS: dict[ReportFormat, str] = {ReportFormat.excel: "xlsx"}
 
 _BOLD = Font(bold=True)
 _CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
-_WRAP = Alignment(vertical="top", wrap_text=True)
+_THIN = Side(style="thin")
+_BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 # Minimum width (in characters) of the entry/exit type columns: long
 # labels wrap on more lines instead of widening the table past the page
 _TYPE_COLUMN_WIDTH = 13
 # Bold headers are wider than the width Excel counts in characters
 _BOLD_PADDING = 3
 _ROW_HEIGHT = 15
+# Below this print scale the summary is split in pages instead of being
+# shrunk on a single one
+_MIN_ONE_PAGE_SCALE = 0.6
+# Columns spanned by the filter values on top of the summary sheet
+_FILTER_VALUE_COLUMNS = 5
 # Printable area of an A4 landscape page with the margins set by
 # _setup_landscape_print, in points (a bit less in height, for safety)
 _PAGE_WIDTH_PT = 842 - 0.4 * 2 * 72
 _PAGE_HEIGHT_PT = 595 - 0.5 * 2 * 72 - 20
+# As in the shelter's sheet: a darker fill on the lead columns (comune,
+# race), a lighter one on the section's type columns
 _SECTION_FILLS = {
-    "Entrate": PatternFill("solid", fgColor="FEF3C7"),
-    "Uscite": PatternFill("solid", fgColor="DBEAFE"),
+    "Entrate": PatternFill("solid", fgColor="FFF2CC"),
+    "Uscite": PatternFill("solid", fgColor="DDEBF7"),
 }
+_LEAD_FILLS = {
+    "Entrate": PatternFill("solid", fgColor="F8CBAD"),
+    "Uscite": PatternFill("solid", fgColor="B4C6E7"),
+}
+# Lead column of the daily sheets, shared by both sections
+_NEUTRAL_FILL = PatternFill("solid", fgColor="D9D9D9")
 # Characters not allowed in Excel sheet names
 _SHEET_NAME_FORBIDDEN = re.compile(r"[\\/*?:\[\]]")
 
@@ -152,7 +166,7 @@ def _autofit(ws: Worksheet):
 def _fit_column(ws: Worksheet, col: int, values, minimum: int = 8):
     width = max((len(str(v)) for v in values if v is not None), default=0)
     ws.column_dimensions[get_column_letter(col)].width = max(
-        width + 2, minimum
+        width + 3, minimum
     )
 
 
@@ -214,6 +228,21 @@ def _keep_tables_whole(ws: Worksheet, table_starts: list[int]):
         used = (used + table) % page_height
 
 
+def _paginate_summary(ws: Worksheet, table_starts: list[int]):
+    """The whole sheet on one page, as in the shelter's printout, when it
+    stays readable; otherwise page breaks between the tables. Call it
+    after _setup_landscape_print."""
+    height = sum(
+        ws.row_dimensions[r].height or _ROW_HEIGHT
+        for r in range(1, ws.max_row + 1)
+    )
+    scale = min(_page_scale(ws), _PAGE_HEIGHT_PT / height)
+    if scale >= _MIN_ONE_PAGE_SCALE:
+        ws.page_setup.fitToHeight = 1
+    else:
+        _keep_tables_whole(ws, table_starts)
+
+
 def _setup_landscape_print(ws: Worksheet, title_rows: str | None = None):
     """A4 landscape, scaled to the page width (as many pages as needed in
     height), repeating the table header on every printed page."""
@@ -253,7 +282,10 @@ def _sheet_name(name: str, taken: set[str]) -> str:
 
 
 def _write_type_headers(
-    ws: Worksheet, lead: list[str], sections: list[_OverviewSection]
+    ws: Worksheet,
+    lead: list[str],
+    sections: list[_OverviewSection],
+    lead_fill: PatternFill,
 ):
     """Two header rows: the lead columns (merged vertically), then a
     group header per section over its type columns."""
@@ -271,6 +303,8 @@ def _write_type_headers(
         ws.merge_cells(
             start_row=top, start_column=col, end_row=top + 1, end_column=col
         )
+        for r in (top, top + 1):
+            ws.cell(r, col).fill = lead_fill
     col = len(lead) + 1
     for section in sections:
         last = col + len(section.types) - 1
@@ -282,10 +316,44 @@ def _write_type_headers(
             for r in (top, top + 1):
                 ws.cell(r, c).fill = _SECTION_FILLS[section.title]
         col = last + 1
+    # Only this table's cells: another table above may be wider
     for r in (top, top + 1):
-        for cell in ws[r]:
+        for c in range(1, col):
+            cell = ws.cell(r, c)
             cell.font = _BOLD
             cell.alignment = _CENTER
+            cell.border = _BORDER
+
+
+def _style_table_body(ws: Worksheet, first_row: int, columns: int):
+    """Grid and centered values from first_row to the last row."""
+    for r in range(first_row, ws.max_row + 1):
+        for c in range(1, columns + 1):
+            cell = ws.cell(r, c)
+            cell.border = _BORDER
+            cell.alignment = _CENTER
+
+
+def _format_overview_filters(ws: Worksheet, filter_rows: range):
+    """The filter values span a few columns, wrapping when too long (e.g.
+    many comuni or types) instead of running past the page. Call it once
+    the column widths are set."""
+    last_col = min(max(ws.max_column, 2), _FILTER_VALUE_COLUMNS + 1)
+    width = sum(
+        ws.column_dimensions[get_column_letter(c)].width or 8
+        for c in range(2, last_col + 1)
+    )
+    for r in filter_rows:
+        if last_col > 2:
+            ws.merge_cells(
+                start_row=r, start_column=2, end_row=r, end_column=last_col
+            )
+        ws.cell(r, 1).alignment = _CENTER
+        cell = ws.cell(r, 2)
+        cell.alignment = _CENTER
+        lines = _wrapped_lines(cell.value, int(width))
+        if lines > 1:
+            ws.row_dimensions[r].height = lines * _ROW_HEIGHT
 
 
 def _write_overview_summary(
@@ -312,6 +380,14 @@ def _write_overview_summary(
         ]
     )
     ws.append(["Tipi di animale", ", ".join(name for _, name in races)])
+    for section in sections:
+        ws.append(
+            [
+                section.types_title,
+                ", ".join(label for _, label in section.types),
+            ]
+        )
+    ws.append(["Dividi per comune", "Sì" if query.split_by_city else "No"])
     filter_rows = range(2, ws.max_row + 1)
 
     # With a single race the race column would only repeat it
@@ -330,7 +406,7 @@ def _write_overview_summary(
     table_starts: list[int] = []
     for section in sections:
         ws.append([])
-        _write_type_headers(ws, lead, [section])
+        _write_type_headers(ws, lead, [section], _LEAD_FILLS[section.title])
         header_row = ws.max_row
         table_starts.append(header_row - 1)
         for city_code, city_name in cities:
@@ -345,34 +421,19 @@ def _write_overview_summary(
             else:
                 row(section, [city_name], city_code=city_code)
         row(section, ["Totale"] + ([None] if by_race else []))
+        _style_table_body(ws, header_row + 1, len(lead) + len(section.types))
         _bold_last_row(ws)
         _size_type_columns(ws, len(lead) + 1, header_row)
 
     city_names = [name for _, name in cities]
-    _fit_column(ws, 1, ["Tipi di animale", "Comune", *city_names])
+    _fit_column(ws, 1, ["Dividi per comune", "Comune", *city_names])
     if by_race:
         _fit_column(ws, 2, ["Tipo animale"] + [n for _, n in races])
 
-    # The filter values span the whole table width, wrapping when too
-    # long (e.g. many comuni) instead of running past the page
-    last_col = max(ws.max_column, 2)
-    width = sum(
-        ws.column_dimensions[get_column_letter(c)].width or 8
-        for c in range(2, last_col + 1)
-    )
-    for r in filter_rows:
-        if last_col > 2:
-            ws.merge_cells(
-                start_row=r, start_column=2, end_row=r, end_column=last_col
-            )
-        cell = ws.cell(r, 2)
-        cell.alignment = _WRAP
-        lines = _wrapped_lines(cell.value, int(width))
-        if lines > 1:
-            ws.row_dimensions[r].height = lines * _ROW_HEIGHT
+    _format_overview_filters(ws, filter_rows)
 
-    _keep_tables_whole(ws, table_starts)
     _setup_landscape_print(ws)
+    _paginate_summary(ws, table_starts)
 
 
 def _write_daily_sheet(
@@ -387,7 +448,7 @@ def _write_daily_sheet(
     ws.append([title])
     _bold_last_row(ws)
     ws.append([])
-    _write_type_headers(ws, ["Data"], sections)
+    _write_type_headers(ws, ["Data"], sections, _NEUTRAL_FILL)
 
     # (day, type) -> distinct animals, per section
     counts: list[dict[tuple[date, str], set[int]]] = []
@@ -411,6 +472,7 @@ def _write_daily_sheet(
         ws.append([day] + [_blank_zero(v) for v in values])
         ws.cell(ws.max_row, 1).number_format = "DD/MM/YYYY"
     ws.append(["Totale"] + [_blank_zero(v) for v in totals])
+    _style_table_body(ws, 5, 1 + len(columns))
     _bold_last_row(ws)
 
     ws.freeze_panes = "B5"
