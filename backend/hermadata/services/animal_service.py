@@ -119,8 +119,10 @@ class AnimalService:
             )
         )
 
-        filename = f"ingresso_{entry.animal_name}_"
-        f"{entry.entry_date.strftime('%Y-%m-%d')}"
+        filename = (
+            f"ingresso_{entry.animal_name}_"
+            f"{entry.entry_date.strftime('%Y-%m-%d')}.pdf"
+        )
 
         document_id = self.document_repository.new_document(
             NewDocument(
