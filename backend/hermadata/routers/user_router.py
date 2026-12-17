@@ -18,6 +18,7 @@ from hermadata.repositories.activity_repository import (
     SQLActivityRepository,
 )
 from hermadata.repositories.user_repository import (
+    RESTRICTED_USER_FIELDS,
     PermissionModel,
     RoleModel,
     SetUserPermissionsModel,
@@ -191,6 +192,13 @@ def update(
     if not current_user.is_superuser and current_user.user_id != user_id:
         raise HTTPException(
             status_code=403, detail="Not authorized to update this user"
+        )
+    restricted = data.model_fields_set & RESTRICTED_USER_FIELDS
+    if restricted and not current_user.is_superuser:
+        # otherwise a bound user could unbind themselves
+        raise HTTPException(
+            status_code=403,
+            detail=f"Not authorized to change {', '.join(sorted(restricted))}",
         )
     user_repository.update(user_id, data)
 

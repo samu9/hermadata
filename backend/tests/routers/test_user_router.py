@@ -216,3 +216,51 @@ def test_user_entry_types(app: TestClient):
 
     result = app.put(f"/user/{user_id}", json={"entry_types": ["X"]})
     assert result.status_code == 422
+
+
+def test_update_user_restricted_fields(app: TestClient, make_user):
+    from hermadata.initializations import get_current_user
+    from hermadata.services.user_service import TokenData
+
+    user_id = make_user()
+
+    superuser = app.app.dependency_overrides[get_current_user]
+    app.app.dependency_overrides[get_current_user] = lambda: TokenData(
+        user_id=user_id,
+        email="test@test.it",
+        is_active=True,
+        is_superuser=False,
+        permissions=[],
+        entry_types=["R"],
+    )
+    try:
+        for data in (
+            {"entry_types": []},
+            {"city_codes": []},
+            {"is_superuser": True},
+        ):
+            result = app.put(f"/user/{user_id}", json=data)
+            assert result.status_code == 403
+
+        # their own profile data is still editable
+        result = app.put(f"/user/{user_id}", json={"name": "New"})
+        assert result.status_code == 200
+    finally:
+        app.app.dependency_overrides[get_current_user] = superuser
+
+
+def test_update_user_scope_invalidates_tokens(
+    app: TestClient, make_user, user_repository
+):
+    user_id = make_user()
+    version = user_repository.get_token_version(user_id)
+
+    app.put(f"/user/{user_id}", json={"name": "New"})
+    assert user_repository.get_token_version(user_id) == version
+
+    app.put(f"/user/{user_id}", json={"entry_types": ["R"]})
+    assert user_repository.get_token_version(user_id) == version + 1
+
+    # saving the same values again keeps the tokens valid
+    app.put(f"/user/{user_id}", json={"entry_types": ["R"]})
+    assert user_repository.get_token_version(user_id) == version + 1

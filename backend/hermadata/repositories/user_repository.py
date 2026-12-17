@@ -15,6 +15,15 @@ from hermadata.database.models import (
 from hermadata.models import PaginationQuery, PaginationResult
 from hermadata.repositories import SQLBaseRepository
 
+# Fields that change what a user can do: only a superuser sets them, and
+# changing them invalidates the user's tokens, which carry them
+RESTRICTED_USER_FIELDS = {
+    "is_superuser",
+    "is_active",
+    "city_codes",
+    "entry_types",
+}
+
 
 class CreateUserModel(BaseModel):
     email: EmailStr
@@ -332,9 +341,22 @@ class SQLUserRepository(SQLBaseRepository):
         ]
 
     def update(self, user_id: int, data: UpdateUserModel):
+        values = data.model_dump(mode="json", exclude_none=True)
+        restricted = values.keys() & RESTRICTED_USER_FIELDS
+        if restricted:
+            current = self.session.execute(
+                select(*(getattr(User, f) for f in restricted)).where(
+                    User.id == user_id
+                )
+            ).one_or_none()
+            if current is not None and any(
+                current._mapping[f] != values[f] for f in restricted
+            ):
+                # the token carries them: force a new login to apply them
+                values["token_version"] = User.token_version + 1
         self.session.execute(
             update(User)
-            .values(data.model_dump(mode="json", exclude_none=True))
+            .values(values)
             .where(User.id == user_id, User.deleted_at.is_(None))
         )
 
