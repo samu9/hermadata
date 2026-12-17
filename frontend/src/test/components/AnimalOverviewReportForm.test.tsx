@@ -68,6 +68,36 @@ describe('AnimalOverviewReportForm quick selections', () => {
     expect(button('Tutti', 1)).toBeDisabled()
   })
 
+  it('never offers the types excluded from the report', async () => {
+    server.use(
+      http.get('*/util/entry-types', () =>
+        HttpResponse.json([
+          { id: 'R', label: 'Recupero', healthcare_stage: true },
+          { id: 'L', label: 'Lasciato in clinica', healthcare_stage: true },
+          { id: 'V', label: 'LIV', healthcare_stage: false },
+        ])
+      ),
+      http.get('*/util/exit-types', () =>
+        HttpResponse.json([
+          { id: 'A', label: 'Adozione', race_ids: null },
+          { id: 'C', label: 'Affido', race_ids: null },
+        ])
+      )
+    )
+    await renderForm()
+
+    fireEvent.click(button('Tutti', 0))
+    fireEvent.click(button('Tutti', 1))
+
+    await waitFor(() => {
+      expect(screen.getByText('Recupero')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Adozione')).toBeInTheDocument()
+    expect(screen.queryByText('Lasciato in clinica')).not.toBeInTheDocument()
+    expect(screen.queryByText('LIV')).not.toBeInTheDocument()
+    expect(screen.queryByText('Affido')).not.toBeInTheDocument()
+  })
+
   it('adds all the favourite comuni', async () => {
     withFavourites(['H501', 'F205'])
     await renderForm()

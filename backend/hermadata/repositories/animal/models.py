@@ -17,12 +17,19 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, MappedColumn
 
-from hermadata.constants import EntryType, ExitType, RecurrenceType
+from hermadata.constants import (
+    OVERVIEW_EXCLUDED_ENTRY_TYPES,
+    OVERVIEW_EXCLUDED_EXIT_TYPES,
+    EntryType,
+    ExitType,
+    RecurrenceType,
+)
 from hermadata.database.models import Animal, AnimalEntry, Comune
 from hermadata.models import PaginationQuery, Sex
 from hermadata.time_utils import get_today
@@ -436,6 +443,16 @@ class AnimalOverviewQuery(BaseModel):
     exit_types: list[ExitType] = []
     # One daily sheet per comune and race instead of one per race
     split_by_city: bool = False
+
+    @field_validator("entry_types")
+    @classmethod
+    def drop_excluded_entry_types(cls, value: list[EntryType]):
+        return [t for t in value if t not in OVERVIEW_EXCLUDED_ENTRY_TYPES]
+
+    @field_validator("exit_types")
+    @classmethod
+    def drop_excluded_exit_types(cls, value: list[ExitType]):
+        return [t for t in value if t not in OVERVIEW_EXCLUDED_EXIT_TYPES]
 
     @model_validator(mode="after")
     def check_filters(self):

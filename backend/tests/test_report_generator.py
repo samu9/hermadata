@@ -3,6 +3,7 @@ from io import BytesIO
 
 import pytest
 from openpyxl import load_workbook
+from pydantic import ValidationError
 
 from hermadata.constants import EntryType, ExitType, IDDocumentType
 from hermadata.reports.report_generator import (
@@ -604,6 +605,30 @@ def test_animal_overview_report_keeps_tables_whole(
     exits_blank_row = 4 + 1 + 2 + 40 + 1 + 1
     assert ws.cell(exits_blank_row + 1, 3).value == "Uscite"
     assert [b.id for b in ws.row_breaks.brk] == [exits_blank_row]
+
+
+def test_overview_query_drops_excluded_types():
+    """Left at clinic, LIV and custody are never in the report."""
+    query = AnimalOverviewQuery(
+        race_ids=["C"],
+        from_date=date(2024, 1, 1),
+        entry_types=[
+            EntryType.rescue,
+            EntryType.left_at_clinic,
+            EntryType.liv,
+        ],
+        exit_types=[ExitType.custody, ExitType.adoption],
+    )
+    assert query.entry_types == [EntryType.rescue]
+    assert query.exit_types == [ExitType.adoption]
+
+    with pytest.raises(ValidationError):
+        AnimalOverviewQuery(
+            race_ids=["C"],
+            from_date=date(2024, 1, 1),
+            entry_types=[EntryType.liv],
+            exit_types=[ExitType.custody],
+        )
 
 
 def test_overview_sheet_name():

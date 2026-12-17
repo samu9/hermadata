@@ -105,6 +105,15 @@ EXIT_TYPE_RACES: dict[ExitType, frozenset[str]] = {
     ExitType.territory_release: frozenset({"G"}),
 }
 
+# Types never counted in the overview report (report riepilogativo), as
+# in the shelter's own sheet. Mirrored in frontend/src/constants.ts.
+OVERVIEW_EXCLUDED_ENTRY_TYPES: frozenset[EntryType] = frozenset(
+    {EntryType.left_at_clinic, EntryType.liv}
+)
+OVERVIEW_EXCLUDED_EXIT_TYPES: frozenset[ExitType] = frozenset(
+    {ExitType.custody}
+)
+
 
 def is_exit_type_allowed_for_race(exit_type: ExitType, race_id: str) -> bool:
     races = EXIT_TYPE_RACES.get(ExitType(exit_type))
