@@ -6,6 +6,10 @@ import { Checkbox } from "primereact/checkbox"
 import { useId, useMemo } from "react"
 import { Controller, FormProvider, useForm } from "react-hook-form"
 import { useMutation } from "react-query"
+import {
+    OVERVIEW_EXCLUDED_ENTRY_TYPES,
+    OVERVIEW_EXCLUDED_EXIT_TYPES,
+} from "../constants"
 import { useAuth } from "../contexts/AuthContext"
 import { apiService } from "../main"
 import {
@@ -31,6 +35,22 @@ const AnimalOverviewReportForm = () => {
     const { user } = useAuth()
     const citiesInputId = useId()
     const splitInputId = useId()
+
+    // Some types are never counted in this report
+    const entryTypeOptions = useMemo(
+        () =>
+            entryTypesQuery.data?.filter(
+                (t) => !OVERVIEW_EXCLUDED_ENTRY_TYPES.includes(t.id)
+            ),
+        [entryTypesQuery.data]
+    )
+    const exitTypeOptions = useMemo(
+        () =>
+            exitTypesQuery.data?.filter(
+                (t) => !OVERVIEW_EXCLUDED_EXIT_TYPES.includes(t.id)
+            ),
+        [exitTypesQuery.data]
+    )
 
     // Users bound to some comuni can only extract those
     const favouriteCodes = useMemo(() => {
@@ -179,13 +199,13 @@ const AnimalOverviewReportForm = () => {
                         <ControlledTypesMultiSelect
                             name="entry_types"
                             label="Tipi di ingresso"
-                            options={entryTypesQuery.data}
+                            options={entryTypeOptions}
                             placeholder="Nessuno (sezione esclusa)"
                         />
                         <ControlledTypesMultiSelect
                             name="exit_types"
                             label="Tipi di uscita"
-                            options={exitTypesQuery.data}
+                            options={exitTypeOptions}
                             placeholder="Nessuno (sezione esclusa)"
                         />
                     </div>

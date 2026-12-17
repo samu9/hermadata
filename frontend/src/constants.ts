@@ -42,6 +42,12 @@ export type SeverityType =
     | "help"
     | undefined
 
+// Entry/exit types never counted in the overview report (report
+// riepilogativo). Mirrors OVERVIEW_EXCLUDED_*_TYPES in the backend
+// constants: left at clinic, LIV; custody.
+export const OVERVIEW_EXCLUDED_ENTRY_TYPES = ["L", "V"]
+export const OVERVIEW_EXCLUDED_EXIT_TYPES = ["C"]
+
 // Document kinds strictly tied to a specific animal entry/exit event.
 // Mirrors ENTRY_TIED_DOC_KIND_CODES in the backend constants.
 export const ENTRY_TIED_DOC_KIND_CODES = [

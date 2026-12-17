@@ -13,7 +13,7 @@ export const mockRaces: Race[] = [
 export const mockEntryTypes = [
   { id: 'R', label: 'Ritrovato', healthcare_stage: true },
   { id: 'S', label: 'Sequestrato', healthcare_stage: true },
-  { id: 'V', label: 'Volontario', healthcare_stage: false },
+  { id: 'P', label: 'Volontario', healthcare_stage: false },
 ]
 
 export const mockExitTypes = [

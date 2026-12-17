@@ -774,7 +774,7 @@ def test_get_animal_overview_report(app: TestClient, empty_db):
             "from_date": "2024-01-01",
             "city_codes": ["H501", "F205"],
             "entry_types": ["R", "C"],
-            # custody (C) has no label: the report falls back to the code
+            # custody (C) is always left out of the report
             "exit_types": ["A", "C"],
             "split_by_city": True,
         },

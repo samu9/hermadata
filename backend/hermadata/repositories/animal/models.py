@@ -17,12 +17,19 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    field_validator,
     model_validator,
 )
 from sqlalchemy import and_, or_, select
 from sqlalchemy.orm import InstrumentedAttribute, MappedColumn
 
-from hermadata.constants import EntryType, ExitType, RecurrenceType
+from hermadata.constants import (
+    OVERVIEW_EXCLUDED_ENTRY_TYPES,
+    OVERVIEW_EXCLUDED_EXIT_TYPES,
+    EntryType,
+    ExitType,
+    RecurrenceType,
+)
 from hermadata.database.models import Animal, AnimalEntry, Comune
 from hermadata.models import PaginationQuery, Sex
 from hermadata.time_utils import get_today
@@ -439,6 +446,16 @@ class AnimalOverviewQuery(BaseModel):
     # One daily sheet per comune and race instead of one per race
     split_by_city: bool = False
 
+    @field_validator("entry_types")
+    @classmethod
+    def drop_excluded_entry_types(cls, value: list[EntryType]):
+        return [t for t in value if t not in OVERVIEW_EXCLUDED_ENTRY_TYPES]
+
+    @field_validator("exit_types")
+    @classmethod
+    def drop_excluded_exit_types(cls, value: list[ExitType]):
+        return [t for t in value if t not in OVERVIEW_EXCLUDED_EXIT_TYPES]
+
     @model_validator(mode="after")
     def check_filters(self):
         if self.from_date is None and self.to_date is None:
@@ -494,20 +511,27 @@ class AnimalReportBaseItem(BaseModel):
     animal_sex: Sex | None = None
 
 
-class AnimalEntriesItem(AnimalReportBaseItem):
-    entry_date: date
-    entry_type: EntryType
-    entry_city: str
+class AnimalReportMovement(BaseModel):
+    """One stay (AnimalEntry) of an animal in the entries/exits reports."""
+
+    entry_date: date | None = None
+    entry_type: EntryType | None = None
+    exit_date: date | None = None
+    exit_type: ExitType | None = None
+    # Comune of origin of the entry
+    city: str | None = None
+
+
+class AnimalMovementsItem(AnimalReportBaseItem):
+    """One animal in the entries/exits reports, with the stays matching
+    the report filters, sorted by entry date."""
+
+    movements: list[AnimalReportMovement]
 
 
 class AnimalReportResult(BaseModel, Generic[T]):
     items: list[T]
     total: int
-
-
-class AnimalExitsItem(AnimalReportBaseItem):
-    exit_date: date
-    exit_type: ExitType
 
 
 class AnimalPresenceItem(BaseModel):
