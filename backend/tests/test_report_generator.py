@@ -3,6 +3,7 @@ from io import BytesIO
 
 import pytest
 from openpyxl import load_workbook
+from pydantic import ValidationError
 
 from hermadata.constants import EntryType, ExitType, IDDocumentType
 from hermadata.reports.report_generator import (
@@ -520,21 +521,55 @@ def test_animal_overview_report(report_generator: ReportGenerator):
     assert "B3:C3" in wb["Cane"].merged_cells
 
     summary = _rows(wb["Riepilogo"])
-    assert summary[1][:2] == ("Periodo", "dal 01/01/2024")
-    assert summary[2][:2] == ("Comuni", "Tutti")
-    assert summary[4][:2] == ("Tipi di ingresso", "Recupero, Sequestro")
-    assert summary[5][:2] == ("Tipi di uscita", "Adozione")
-    assert summary[6][:2] == ("Dividi per comune", "No")
-    # Distinct animals per comune and race
-    assert summary[8:] == [
-        ("Comune", "Tipo animale", "Entrate", None, "Uscite"),
-        (None, None, "Recupero", "Sequestro", "Adozione"),
-        ("MILANO", "Cane", 1, None, None),
-        ("MILANO", "Gatto", 1, None, 1),
-        ("ROMA", "Cane", 2, 1, 1),
-        ("ROMA", "Gatto", None, None, None),
-        ("Totale", None, 4, 1, 2),
+    assert [r[:2] for r in summary[:7]] == [
+        ("Riepilogo animali", None),
+        ("Periodo", "dal 01/01/2024"),
+        ("Comuni", "Tutti"),
+        ("Tipi di animale", "Cane, Gatto"),
+        ("Tipi di ingresso", "Recupero, Sequestro"),
+        ("Tipi di uscita", "Adozione"),
+        ("Dividi per comune", "No"),
     ]
+    # One table per section, stacked: distinct animals per comune and race
+    assert summary[7:] == [
+        (None, None, None, None),
+        ("Comune", "Tipo animale", "Entrate", None),
+        (None, None, "Recupero", "Sequestro"),
+        ("MILANO", "Cane", 1, None),
+        ("MILANO", "Gatto", 1, None),
+        ("ROMA", "Cane", 2, 1),
+        ("ROMA", "Gatto", None, None),
+        ("Totale", None, 4, 1),
+        (None, None, None, None),
+        ("Comune", "Tipo animale", "Uscite", None),
+        (None, None, "Adozione", None),
+        ("MILANO", "Cane", None, None),
+        ("MILANO", "Gatto", 1, None),
+        ("ROMA", "Cane", 1, None),
+        ("ROMA", "Gatto", None, None),
+        ("Totale", None, 2, None),
+    ]
+    # A single landscape page: filters span the table, labels wrap
+    ws = wb["Riepilogo"]
+    assert ws.page_setup.orientation == "landscape"
+    assert ws.page_setup.fitToWidth == 1
+    assert ws.page_setup.fitToHeight == 1
+    assert ws.sheet_properties.pageSetUpPr.fitToPage
+    assert not ws.row_breaks.brk
+    assert "B2:D2" in ws.merged_cells
+    assert "C9:D9" in ws.merged_cells
+    assert ws["C10"].alignment.wrap_text
+    # A grid on each table only: the exits one is a column narrower
+    assert ws["D11"].border.left.style == "thin"
+    assert ws["C19"].border.left.style == "thin"
+    assert ws["D17"].border.left.style is None
+    assert ws["D19"].border.left.style is None
+    assert ws["A9"].fill.fgColor.rgb.endswith("F8CBAD")
+    assert ws["A17"].fill.fgColor.rgb.endswith("B4C6E7")
+    assert wb["Cane"].page_setup.orientation == "landscape"
+    assert wb["Cane"].print_title_rows == "$3:$4"
+    # Columns wide enough for the longest word of the labels
+    assert ws.column_dimensions["C"].width >= len("Recupero") + 3
 
 
 def test_animal_overview_report_split_by_city_single_race(
@@ -581,15 +616,73 @@ def test_animal_overview_report_split_by_city_single_race(
     summary = _rows(wb["Riepilogo"])
     assert summary[1][:2] == ("Periodo", "fino al 31/12/2024")
     assert summary[2][:2] == ("Comuni", "MILANO, ROMA")
+    assert summary[3][:2] == ("Tipi di animale", "Cane")
+    assert summary[4][:2] == ("Tipi di uscita", "Adozione, Morte")
     assert summary[5][:2] == ("Dividi per comune", "Sì")
     # A single race: no race column; distinct animals
-    assert summary[7:] == [
+    assert summary[6:] == [
+        (None, None, None),
         ("Comune", "Uscite", None),
         (None, "Adozione", "Morte"),
         ("MILANO", 1, None),
         ("ROMA", 1, 1),
         ("Totale", 2, 1),
     ]
+
+
+def test_animal_overview_report_keeps_tables_whole(
+    report_generator: ReportGenerator,
+):
+    """With many comuni the exits table starts on a new page instead of
+    leaving its header at the bottom of the entries page."""
+    cities = {f"C{n:03}": f"Comune {n:02}" for n in range(20)}
+    query = AnimalOverviewQuery(
+        race_ids=["C", "G"],
+        from_date=date(2024, 1, 1),
+        entry_types=[EntryType.rescue],
+        exit_types=[ExitType.adoption],
+    )
+    data = AnimalOverviewResult(
+        entries=[_presence(1, "C000", "C", "R", date(2024, 1, 5))],
+        exits=[_presence(1, "C000", "C", "A", date(2024, 1, 9))],
+        cities=cities,
+        races={"C": "Cane", "G": "Gatto"},
+    )
+
+    _, report = report_generator.generate_animal_overview_report(query, data)
+
+    ws = load_workbook(BytesIO(report))["Riepilogo"]
+    # Filters (7) + blank + 2 header rows + 40 rows + Totale, then the
+    # blank row before the exits table
+    exits_blank_row = 7 + 1 + 2 + 40 + 1 + 1
+    assert ws.cell(exits_blank_row + 1, 3).value == "Uscite"
+    assert [b.id for b in ws.row_breaks.brk] == [exits_blank_row]
+    # Too tall to be shrunk on a single page
+    assert ws.page_setup.fitToHeight == 0
+
+
+def test_overview_query_drops_excluded_types():
+    """Left at clinic, LIV and custody are never in the report."""
+    query = AnimalOverviewQuery(
+        race_ids=["C"],
+        from_date=date(2024, 1, 1),
+        entry_types=[
+            EntryType.rescue,
+            EntryType.left_at_clinic,
+            EntryType.liv,
+        ],
+        exit_types=[ExitType.custody, ExitType.adoption],
+    )
+    assert query.entry_types == [EntryType.rescue]
+    assert query.exit_types == [ExitType.adoption]
+
+    with pytest.raises(ValidationError):
+        AnimalOverviewQuery(
+            race_ids=["C"],
+            from_date=date(2024, 1, 1),
+            entry_types=[EntryType.liv],
+            exit_types=[ExitType.custody],
+        )
 
 
 def test_overview_sheet_name():
