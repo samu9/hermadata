@@ -346,6 +346,8 @@ class User(Base):
     )
 
     city_codes: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # entry types the user is bound to; empty or null means all of them
+    entry_types: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
 
     # bumped to invalidate every token issued before the change
     token_version: Mapped[int] = mapped_column(

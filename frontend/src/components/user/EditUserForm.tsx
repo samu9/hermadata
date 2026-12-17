@@ -13,12 +13,14 @@ import { apiService } from "../../main"
 import { ManagementUser } from "../../models/user.schema"
 import { useAuth } from "../../contexts/AuthContext"
 import ComuniMultiAutoComplete from "../forms/city/ComuniMultiAutoComplete"
+import EntryTypesMultiSelect from "./EntryTypesMultiSelect"
 
 const editUserSchema = z.object({
     name: z.string().optional(),
     surname: z.string().optional(),
     email: z.string().email("Email non valida"),
     city_codes: z.array(z.string()).optional(),
+    entry_types: z.array(z.string()).optional(),
     is_superuser: z.boolean(),
     is_active: z.boolean(),
 })
@@ -60,6 +62,7 @@ const EditUserForm: React.FC<EditUserFormProps> = ({
             surname: user.surname || "",
             email: user.email,
             city_codes: user.city_codes || [],
+            entry_types: user.entry_types || [],
             is_superuser: user.is_superuser,
             is_active: user.is_active,
         },
@@ -281,6 +284,31 @@ const EditUserForm: React.FC<EditUserFormProps> = ({
                                 <small className="text-surface-500">
                                     Digita il nome di un comune per cercarlo. È possibile
                                     selezionare più comuni, anche di province diverse.
+                                </small>
+                            </div>
+
+                            {/* Entry types selection */}
+                            <div className="flex flex-col gap-2">
+                                <label
+                                    htmlFor="entry-types"
+                                    className="text-sm font-medium text-surface-700"
+                                >
+                                    Tipi di ingresso di competenza
+                                </label>
+                                <Controller
+                                    name="entry_types"
+                                    control={userForm.control}
+                                    render={({ field }) => (
+                                        <EntryTypesMultiSelect
+                                            id="entry-types"
+                                            value={field.value ?? []}
+                                            onChange={field.onChange}
+                                            className="w-full"
+                                        />
+                                    )}
+                                />
+                                <small className="text-surface-500">
+                                    Nessun tipo selezionato = tutti i tipi di ingresso.
                                 </small>
                             </div>
 

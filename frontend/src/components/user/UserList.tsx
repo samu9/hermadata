@@ -12,6 +12,7 @@ import { apiService } from "../../main"
 import { useAuth } from "../../contexts/AuthContext"
 import { ManagementUser } from "../../models/user.schema"
 import { useComuneQuery } from "../../queries"
+import { useEntryTypesMap } from "../../hooks/useMaps"
 import EditUserForm from "./EditUserForm"
 import UserPermissionsDialog from "./UserPermissionsDialog"
 import { useMobileTableScroll } from "../../hooks/useMediaQuery"
@@ -39,6 +40,7 @@ const UserList: React.FC = () => {
     const toast = useRef<Toast>(null)
     const queryClient = useQueryClient()
     const { isSuperUser } = useAuth()
+    const entryTypesMap = useEntryTypesMap()
 
     const usersQuery = useQuery("users", () => apiService.getAllUsers(), {
         staleTime: 30000, // 30 seconds
@@ -146,6 +148,25 @@ const UserList: React.FC = () => {
                         title={user.city_codes.slice(maxDisplay).join(", ")}
                     />
                 )}
+            </div>
+        )
+    }
+
+    const entryTypesBodyTemplate = (user: ManagementUser) => {
+        if (!user.entry_types || user.entry_types.length === 0) {
+            return "-"
+        }
+
+        return (
+            <div className="flex gap-1 flex-wrap item-center">
+                {user.entry_types.map((code) => (
+                    <Tag
+                        key={code}
+                        value={entryTypesMap?.[code] ?? code}
+                        className="!text-xs !bg-surface-200 !text-surface-700"
+                        title={code}
+                    />
+                ))}
             </div>
         )
     }
@@ -301,6 +322,11 @@ const UserList: React.FC = () => {
                         header="Comuni"
                         body={cityCodesBodyTemplate}
                         style={{ width: "150px" }}
+                    />
+                    <Column
+                        header="Tipi di ingresso"
+                        body={entryTypesBodyTemplate}
+                        style={{ width: "180px" }}
                     />
                     <Column
                         field="created_at"

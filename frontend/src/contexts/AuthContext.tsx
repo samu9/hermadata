@@ -66,6 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
                         role: loginData.role,
                         permissions: loginData.permissions || [],
                         city_codes: loginData.city_codes,
+                        entry_types: loginData.entry_types,
                     }
                     setUser(userData)
                     localStorage.setItem("userData", JSON.stringify(userData))

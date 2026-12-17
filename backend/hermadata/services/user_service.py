@@ -7,6 +7,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy.exc import NoResultFound
 from sqlalchemy.orm import Session
 
+from hermadata.constants import EntryType
 from hermadata.dependancies import get_db_session
 from hermadata.models import PaginationResult
 from hermadata.repositories.user_repository import (
@@ -24,6 +25,7 @@ class RegisterUserModel(BaseModel):
     name: str | None = None
     surname: str | None = None
     city_codes: list[str] | None = None
+    entry_types: list[EntryType] | None = None
     is_active: bool = True
 
 
@@ -39,6 +41,7 @@ class TokenData(BaseModel):
     is_superuser: bool = False
     role: str | None = None
     city_codes: list[str] | None = None
+    entry_types: list[EntryType] | None = None
     permissions: list[str] = []
     token_version: int = 0
 
@@ -75,6 +78,7 @@ class UserService:
                 name=data.name,
                 surname=data.surname,
                 city_codes=data.city_codes,
+                entry_types=data.entry_types,
                 is_active=data.is_active,
             )
         )
@@ -87,6 +91,7 @@ class UserService:
             name=data.name,
             surname=data.surname,
             city_codes=data.city_codes,
+            entry_types=data.entry_types,
             created_at=datetime.now(timezone.utc),
         )
         return user
@@ -138,6 +143,7 @@ class UserService:
             is_active=user_data.is_active,
             role=user_data.role_name,
             city_codes=user_data.city_codes,
+            entry_types=user_data.entry_types,
             permissions=user_data.permissions,
             token_version=self.user_repository.get_token_version(user_data.id),
         )

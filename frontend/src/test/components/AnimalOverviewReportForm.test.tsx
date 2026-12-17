@@ -116,4 +116,26 @@ describe('AnimalOverviewReportForm quick selections', () => {
     })
     expect(screen.queryByText('Roma (RM)')).not.toBeInTheDocument()
   })
+
+  it('only offers the entry types a restricted user can extract', async () => {
+    localStorage.setItem(
+      'userData',
+      JSON.stringify({
+        username: 'operator@hermadata.it',
+        is_superuser: false,
+        role: 'operator',
+        permissions: [],
+        entry_types: ['R', 'V'],
+      })
+    )
+    await renderForm()
+
+    fireEvent.click(button('Tutti', 0))
+
+    await waitFor(() => {
+      expect(screen.getByText('Ritrovato')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Volontario')).toBeInTheDocument()
+    expect(screen.queryByText('Sequestrato')).not.toBeInTheDocument()
+  })
 })

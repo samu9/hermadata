@@ -397,6 +397,7 @@ class SQLAnimalRepository(SQLBaseRepository):
         query: AnimalQueryModel,
         allowed_city_codes: list[str] | None = None,
         include_deleted: bool = False,
+        allowed_entry_types: list[str] | None = None,
     ) -> AnimalModel:
         where = []
         if query.id is not None:
@@ -414,6 +415,8 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         if allowed_city_codes:
             where.append(AnimalEntry.origin_city_code.in_(allowed_city_codes))
+        if allowed_entry_types:
+            where.append(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         result = self.session.execute(
             select(
@@ -512,6 +515,7 @@ class SQLAnimalRepository(SQLBaseRepository):
         self,
         query: AnimalSearchModel,
         allowed_city_codes: list[str] | None = None,
+        allowed_entry_types: list[str] | None = None,
     ) -> PaginationResult[AnimalSearchResult]:
         """
         Return the minimum data set of a list of
@@ -522,6 +526,8 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         if allowed_city_codes:
             where.append(AnimalEntry.origin_city_code.in_(allowed_city_codes))
+        if allowed_entry_types:
+            where.append(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         total = self.session.execute(
             select(func.count("*"))
@@ -604,11 +610,14 @@ class SQLAnimalRepository(SQLBaseRepository):
         self,
         query: AnimalSearchModel,
         allowed_city_codes: list[str] | None = None,
+        allowed_entry_types: list[str] | None = None,
     ) -> list[AnimalListReportItem]:
         where = query.as_where_clause()
 
         if allowed_city_codes:
             where.append(AnimalEntry.origin_city_code.in_(allowed_city_codes))
+        if allowed_entry_types:
+            where.append(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         stmt = (
             select(
@@ -1592,6 +1601,7 @@ class SQLAnimalRepository(SQLBaseRepository):
         self,
         query: AnimalStatsQuery,
         allowed_city_codes: list[str] | None = None,
+        allowed_entry_types: list[str] | None = None,
     ) -> AnimalStatsResult:
         """
         Dashboard counters.
@@ -1602,7 +1612,7 @@ class SQLAnimalRepository(SQLBaseRepository):
           definition as the "present" filter of the animal list)
         - adopted / entered: adoptions and entries within the period
 
-        The city filters apply to the origin city of the counted entry.
+        The city and entry type filters apply to the counted entry.
         """
         base_where = [Animal.deleted_at.is_(None)]
         if query.structure_ids:
@@ -1619,6 +1629,8 @@ class SQLAnimalRepository(SQLBaseRepository):
             base_where.append(
                 AnimalEntry.origin_city_code.in_(allowed_city_codes)
             )
+        if allowed_entry_types:
+            base_where.append(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         total = self.session.execute(
             select(func.count(func.distinct(Animal.id)))
@@ -1684,7 +1696,15 @@ class SQLAnimalRepository(SQLBaseRepository):
             entered_animals=entered,
         )
 
-    def count_animal_days(self, query: AnimalDaysQuery) -> AnimalDaysResult:
+    def count_animal_days(
+        self,
+        query: AnimalDaysQuery,
+        allowed_entry_types: list[str] | None = None,
+    ) -> AnimalDaysResult:
+        where = []
+        if allowed_entry_types:
+            where.append(AnimalEntry.entry_type.in_(allowed_entry_types))
+
         entries = self.session.execute(
             select(
                 Animal.id,
@@ -1704,6 +1724,7 @@ class SQLAnimalRepository(SQLBaseRepository):
                 AnimalEntry.entry_type.not_in(PRO_BONO_ENTRY_TYPES),
                 Animal.deleted_at.is_(None),
                 Animal.race_id.in_(query.race_ids),
+                *where,
             )
             .join(Animal, Animal.id == AnimalEntry.animal_id)
         ).all()
@@ -1749,7 +1770,9 @@ class SQLAnimalRepository(SQLBaseRepository):
         )
 
     def count_animal_entries(
-        self, query: AnimalEntriesQuery
+        self,
+        query: AnimalEntriesQuery,
+        allowed_entry_types: list[str] | None = None,
     ) -> AnimalReportResult[AnimalEntriesItem]:
         stmt = (
             select(
@@ -1779,6 +1802,8 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         if query.entry_types:
             stmt = stmt.where(AnimalEntry.entry_type.in_(query.entry_types))
+        if allowed_entry_types:
+            stmt = stmt.where(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         stmt = stmt.order_by(
             AnimalEntry.entry_date, Race.name, Animal.name, AnimalEntry.id
@@ -1815,7 +1840,9 @@ class SQLAnimalRepository(SQLBaseRepository):
         return result
 
     def count_animal_exits(
-        self, query: AnimalExitsQuery
+        self,
+        query: AnimalExitsQuery,
+        allowed_entry_types: list[str] | None = None,
     ) -> AnimalReportResult[AnimalExitsItem]:
         stmt = (
             select(
@@ -1843,6 +1870,8 @@ class SQLAnimalRepository(SQLBaseRepository):
 
         if query.exit_types:
             stmt = stmt.where(AnimalEntry.exit_type.in_(query.exit_types))
+        if allowed_entry_types:
+            stmt = stmt.where(AnimalEntry.entry_type.in_(allowed_entry_types))
 
         stmt = stmt.order_by(
             AnimalEntry.exit_date, Race.name, Animal.name, AnimalEntry.id
@@ -1877,7 +1906,9 @@ class SQLAnimalRepository(SQLBaseRepository):
         return result
 
     def get_animal_overview(
-        self, query: AnimalOverviewQuery
+        self,
+        query: AnimalOverviewQuery,
+        allowed_entry_types: list[str] | None = None,
     ) -> AnimalOverviewResult:
         """Animal movements per day, comune of origin, race and
         entry/exit type (one item per animal and day). Entries are matched
@@ -1910,6 +1941,10 @@ class SQLAnimalRepository(SQLBaseRepository):
             if query.city_codes:
                 stmt = stmt.where(
                     AnimalEntry.origin_city_code.in_(query.city_codes)
+                )
+            if allowed_entry_types:
+                stmt = stmt.where(
+                    AnimalEntry.entry_type.in_(allowed_entry_types)
                 )
 
             return [

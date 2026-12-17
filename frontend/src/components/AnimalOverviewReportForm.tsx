@@ -12,11 +12,8 @@ import {
     animalOverviewReportSchema,
     AnimalOverviewReportSchema,
 } from "../models/animal.schema"
-import {
-    useAllComuniQuery,
-    useEntryTypesQuery,
-    useExitTypesQuery,
-} from "../queries"
+import { useAllowedEntryTypes } from "../hooks/useAllowedEntryTypes"
+import { useAllComuniQuery, useExitTypesQuery } from "../queries"
 import ComuniMultiAutoComplete from "./forms/city/ComuniMultiAutoComplete"
 import ControlledInputDate from "./forms/ControlledInputDate"
 import ControlledRaceMultiSelect from "./forms/ControlledRaceMultiSelect"
@@ -25,7 +22,8 @@ import LabelWithActions from "./forms/LabelWithActions"
 import { SubTitle } from "./typography"
 
 const AnimalOverviewReportForm = () => {
-    const entryTypesQuery = useEntryTypesQuery()
+    // Users bound to some entry types can only extract those
+    const entryTypes = useAllowedEntryTypes()
     const exitTypesQuery = useExitTypesQuery()
     const comuniQuery = useAllComuniQuery()
     const { user } = useAuth()
@@ -179,7 +177,7 @@ const AnimalOverviewReportForm = () => {
                         <ControlledTypesMultiSelect
                             name="entry_types"
                             label="Tipi di ingresso"
-                            options={entryTypesQuery.data}
+                            options={entryTypes}
                             placeholder="Nessuno (sezione esclusa)"
                         />
                         <ControlledTypesMultiSelect
