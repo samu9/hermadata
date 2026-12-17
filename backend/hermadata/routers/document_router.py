@@ -22,6 +22,10 @@ from hermadata.repositories.document_repository import (
 )
 from hermadata.services.user_service import TokenData
 from hermadata.settings import settings
+from hermadata.storage.filenames import (
+    content_disposition,
+    download_filename,
+)
 
 router = APIRouter(prefix="/document")
 
@@ -93,7 +97,14 @@ def stream_document(
     """
     data, content_type, filename = doc_repo.get_data(document_id)
     return Response(
-        content=data, media_type=content_type, headers={"filename": filename}
+        content=data,
+        media_type=content_type,
+        headers={
+            "filename": filename,
+            "Content-Disposition": content_disposition(
+                download_filename(None, filename, content_type)
+            ),
+        },
     )
 
 
@@ -122,7 +133,7 @@ def serve_document(
             )
 
     storage_backend = doc_repo.storage[doc.storage_service]
-    display_name = doc.title or doc.filename
+    display_name = download_filename(doc.title, doc.filename, doc.mimetype)
     presigned_url = storage_backend.get_presigned_url(
         key=doc.key,
         filename=display_name,

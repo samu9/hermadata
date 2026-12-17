@@ -8,6 +8,8 @@ import {
   exitCheckResultSchema,
   animalLogSchema,
   animalOverviewReportSchema,
+  animalEntriesReportSchema,
+  animalExitsReportSchema,
 } from '../../models/animal.schema'
 
 describe('animalSchema', () => {
@@ -271,5 +273,59 @@ describe('animalOverviewReportSchema', () => {
       from_date: '2024-01-01',
     })
     expect(result.success).toBe(false)
+  })
+})
+
+describe('animalEntriesReportSchema', () => {
+  const base = {
+    race_ids: ['C'],
+    from_date: '2024-01-01',
+    to_date: '2024-12-31',
+    city_code: 'H501',
+  }
+
+  it('accepts several entry types', () => {
+    const result = animalEntriesReportSchema.safeParse({
+      ...base,
+      entry_types: ['R', 'C'],
+    })
+    expect(result.success).toBe(true)
+    expect(result.data?.entry_types).toEqual(['R', 'C'])
+  })
+
+  it('requires at least one entry type', () => {
+    const result = animalEntriesReportSchema.safeParse({
+      ...base,
+      entry_types: [],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0].path).toEqual(['entry_types'])
+  })
+})
+
+describe('animalExitsReportSchema', () => {
+  const base = {
+    race_ids: ['C'],
+    from_date: '2024-01-01',
+    to_date: '2024-12-31',
+    city_code: 'H501',
+  }
+
+  it('accepts several exit types', () => {
+    const result = animalExitsReportSchema.safeParse({
+      ...base,
+      exit_types: ['A', 'D'],
+    })
+    expect(result.success).toBe(true)
+    expect(result.data?.exit_types).toEqual(['A', 'D'])
+  })
+
+  it('requires at least one exit type', () => {
+    const result = animalExitsReportSchema.safeParse({
+      ...base,
+      exit_types: [],
+    })
+    expect(result.success).toBe(false)
+    expect(result.error?.issues[0].path).toEqual(['exit_types'])
   })
 })

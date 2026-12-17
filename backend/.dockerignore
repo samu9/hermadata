@@ -1,0 +1,16 @@
+# Only pyproject.toml, LICENSE, hermadata/, alembic.ini and docker/ are
+# needed by the image.
+**/__pycache__
+**/*.pyc
+.venv
+.vscode
+.github
+.env
+*.env
+*.log*
+dist
+attic
+storage
+tests
+scripts
+changelog

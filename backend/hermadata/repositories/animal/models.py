@@ -421,11 +421,13 @@ class AnimalDaysQuery(ExtractionQuery):
 
 
 class AnimalEntriesQuery(ExtractionQuery):
-    entry_type: EntryType | None = None
+    # Empty means every entry type
+    entry_types: list[EntryType] = []
 
 
 class AnimalExitsQuery(ExtractionQuery):
-    exit_type: ExitType | None = None
+    # Empty means every exit type
+    exit_types: list[ExitType] = []
 
 
 class AnimalOverviewQuery(BaseModel):

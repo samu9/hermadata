@@ -264,7 +264,9 @@ export const animalDaysRequestSchema = z.object({
 export type AnimalDaysRequestSchema = z.infer<typeof animalDaysRequestSchema>
 
 export const animalEntriesReportSchema = animalDaysRequestSchema.extend({
-    entry_type: z.string(),
+    entry_types: z
+        .array(z.string())
+        .min(1, "Selezionare almeno un tipo di ingresso"),
 })
 
 export type AnimalEntriesReportSchema = z.infer<
@@ -272,7 +274,9 @@ export type AnimalEntriesReportSchema = z.infer<
 >
 
 export const animalExitsReportSchema = animalDaysRequestSchema.extend({
-    exit_type: z.string(),
+    exit_types: z
+        .array(z.string())
+        .min(1, "Selezionare almeno un tipo di uscita"),
 })
 
 export type AnimalExitsReportSchema = z.infer<typeof animalExitsReportSchema>

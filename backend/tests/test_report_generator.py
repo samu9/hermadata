@@ -26,6 +26,8 @@ from hermadata.repositories.animal.models import (
     AnimalDaysResult,
     AnimalEntriesItem,
     AnimalEntriesQuery,
+    AnimalExitsItem,
+    AnimalExitsQuery,
     AnimalListReportExtraField,
     AnimalOverviewQuery,
     AnimalOverviewResult,
@@ -116,7 +118,7 @@ def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
         race_ids=["C", "G"],
         from_date=date(2024, 1, 1),
         to_date=date(2024, 12, 31),
-        entry_type=EntryType.rescue,
+        entry_types=[EntryType.rescue],
         city_code="H501",
     )
     data = AnimalReportResult[AnimalEntriesItem](
@@ -150,9 +152,48 @@ def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
     rows = list(sheet.rows)
     assert len(rows) == 2
 
-    assert rows[1][0].value == "Cane"
-    assert rows[1][1].value == "Dino"
-    assert rows[1][4].value == "M"
+    assert rows[0][0].value == "Data ingresso"
+    assert rows[1][0].value.date() == date(2024, 1, 2)
+    assert rows[1][1].value == "Cane"
+    assert rows[1][2].value == "Dino"
+    assert rows[1][5].value == "M"
+
+
+def test_animal_exits_report(empty_db, report_generator: ReportGenerator):
+    query = AnimalExitsQuery(
+        race_ids=["C", "G"],
+        from_date=date(2024, 1, 1),
+        to_date=date(2024, 12, 31),
+        exit_types=[ExitType.adoption],
+        city_code="H501",
+    )
+    data = AnimalReportResult[AnimalExitsItem](
+        items=[
+            AnimalExitsItem(
+                animal_race="Cane",
+                animal_name="Dino",
+                animal_chip_code="123.123.123.123.123",
+                animal_birth_date=date(2020, 1, 1),
+                animal_sex="M",
+                exit_date=date(2024, 1, 2),
+                exit_type=ExitType.adoption,
+            )
+        ],
+        total=1,
+    )
+    filename, report = report_generator.generate_animal_exits_report(
+        query, data, ReportFormat.excel
+    )
+
+    assert filename == "uscite_2024-01-01_2024-12-31.xlsx"
+    sheet = load_workbook(BytesIO(report)).active
+    rows = list(sheet.rows)
+    assert len(rows) == 2
+    assert rows[0][0].value == "Data uscita"
+    assert rows[1][0].value.date() == date(2024, 1, 2)
+    assert rows[1][1].value == "Cane"
+    assert rows[1][2].value == "Dino"
+    assert rows[1][6].value == "Adozione"
 
 
 @pytest.mark.parametrize(

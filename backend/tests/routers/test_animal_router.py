@@ -743,7 +743,7 @@ def test_get_animal_entries_report(app: TestClient, empty_db):
             "race_ids": ["C", "G"],
             "from_date": "2024-01-01",
             "to_date": "2024-12-31",
-            "entry_type": "R",
+            "entry_types": ["R", "C"],
             "city_code": "H501",
         },
     )
@@ -758,7 +758,7 @@ def test_get_animal_exits_report(app: TestClient, empty_db):
             "race_ids": ["C", "G"],
             "from_date": "2024-01-01",
             "to_date": "2024-12-31",
-            "exit_type": "A",
+            "exit_types": ["A", "D"],
             "city_code": "H501",
         },
     )
