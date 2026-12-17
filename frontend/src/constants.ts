@@ -14,6 +14,9 @@ export enum Permission {
     BROWSE_VETS = "BAV",
     DOWNLOAD_DOCUMENT = "DD",
     DOWNLOAD_SUMMARY = "DS",
+    DOWNLOAD_DAYS_REPORT = "DDR",
+    DOWNLOAD_ENTRIES_REPORT = "DER",
+    DOWNLOAD_EXITS_REPORT = "DXR",
     SET_DOCUMENT_PERMISSION = "SDP",
     MANAGE_USERS = "MU",
     BROWSE_DELETED_ANIMALS = "BDA",
@@ -21,6 +24,14 @@ export enum Permission {
     BROWSE_ANIMAL_EVENTS = "BAE",
     UPLOAD_ANIMAL_IMAGE = "UAI",
 }
+
+// Each report of the "Estrazioni" page has its own permission
+export const REPORT_PERMISSIONS = [
+    Permission.DOWNLOAD_SUMMARY,
+    Permission.DOWNLOAD_DAYS_REPORT,
+    Permission.DOWNLOAD_ENTRIES_REPORT,
+    Permission.DOWNLOAD_EXITS_REPORT,
+]
 
 export type SeverityType =
     | "success"
