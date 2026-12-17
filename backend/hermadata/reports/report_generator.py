@@ -89,7 +89,9 @@ class ReportFormat(Enum):
 DEFAULT_EXTENSIONS: dict[ReportFormat, str] = {ReportFormat.excel: "xlsx"}
 
 
-_BOLD = Font(bold=True)
+# Same font as the workbook default: without a name viewers fall back to
+# their own default (a serif one in LibreOffice)
+_BOLD = Font(name="Calibri", bold=True)
 _CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
 _THIN = Side(style="thin")
 _BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
