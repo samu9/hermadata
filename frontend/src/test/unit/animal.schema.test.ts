@@ -211,6 +211,7 @@ describe('animalLogSchema', () => {
       animal_id: 42,
       event: 'entry',
       event_description: 'Ingresso animale',
+      event_category: 'manual',
       data: null,
       user_id: 1,
       created_at: '2024-01-15T10:00:00',
@@ -218,6 +219,7 @@ describe('animalLogSchema', () => {
     const result = animalLogSchema.parse(raw)
     expect(result.id).toBe(1)
     expect(result.event).toBe('entry')
+    expect(result.event_category).toBe('manual')
   })
 })
 
