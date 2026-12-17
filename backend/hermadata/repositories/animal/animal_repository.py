@@ -67,11 +67,9 @@ from hermadata.repositories.animal.models import (
     AnimalDaysQuery,
     AnimalDaysResult,
     AnimalDocumentModel,
-    AnimalEntriesItem,
     AnimalEntriesQuery,
     AnimalEntryModel,
     AnimalExit,
-    AnimalExitsItem,
     AnimalExitsQuery,
     AnimalGetQuery,
     AnimalImageModel,
@@ -79,10 +77,12 @@ from hermadata.repositories.animal.models import (
     AnimalListReportItemQuery,
     AnimalLogModel,
     AnimalModel,
+    AnimalMovementsItem,
     AnimalOverviewQuery,
     AnimalOverviewResult,
     AnimalPresenceItem,
     AnimalQueryModel,
+    AnimalReportMovement,
     AnimalReportResult,
     AnimalSearchModel,
     AnimalSearchResult,
@@ -1748,9 +1748,12 @@ class SQLAnimalRepository(SQLBaseRepository):
             city_name=city_name,
         )
 
-    def count_animal_entries(
-        self, query: AnimalEntriesQuery
-    ) -> AnimalReportResult[AnimalEntriesItem]:
+    def _animal_movements(
+        self, race_ids: list[str], city_code: str | None, *conditions
+    ) -> AnimalReportResult[AnimalMovementsItem]:
+        """Stays (AnimalEntry) matching the conditions, grouped by animal.
+        Animals are sorted by race and by the date of their first matching
+        entry; the stays of an animal by entry date."""
         stmt = (
             select(
                 Animal.id,
@@ -1761,120 +1764,104 @@ class SQLAnimalRepository(SQLBaseRepository):
                 Animal.chip_code,
                 AnimalEntry.entry_date,
                 AnimalEntry.entry_type,
+                AnimalEntry.exit_date,
+                AnimalEntry.exit_type,
                 Comune.name,
             )
             .where(
-                AnimalEntry.entry_date.is_not(None),
-                AnimalEntry.entry_date <= query.to_date,
-                AnimalEntry.entry_date >= query.from_date,
                 Animal.deleted_at.is_(None),
-                Animal.race_id.in_(query.race_ids),
+                Animal.race_id.in_(race_ids),
+                *conditions,
             )
             .join(Animal, Animal.id == AnimalEntry.animal_id)
             .join(Race, Race.id == Animal.race_id)
-            .join(Comune, AnimalEntry.origin_city_code == Comune.id)
+            .join(
+                Comune,
+                AnimalEntry.origin_city_code == Comune.id,
+                isouter=True,
+            )
         )
-        if query.city_code:
-            stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
-
-        if query.entry_types:
-            stmt = stmt.where(AnimalEntry.entry_type.in_(query.entry_types))
+        if city_code:
+            stmt = stmt.where(AnimalEntry.origin_city_code == city_code)
 
         stmt = stmt.order_by(
-            AnimalEntry.entry_date, Race.name, Animal.name, AnimalEntry.id
+            Race.name,
+            AnimalEntry.entry_date,
+            Animal.name,
+            Animal.id,
+            AnimalEntry.id,
         )
 
-        entries = self.session.execute(stmt).all()
-
-        result = AnimalReportResult[AnimalEntriesItem](
-            items=[
-                AnimalEntriesItem(
+        # dicts keep insertion order: animals stay sorted by race and by
+        # their first entry date
+        items: dict[int, AnimalMovementsItem] = {}
+        for (
+            animal_id,
+            animal_race,
+            animal_name,
+            animal_birth_date,
+            animal_sex,
+            animal_chip_code,
+            entry_date,
+            entry_type,
+            exit_date,
+            exit_type,
+            city,
+        ) in self.session.execute(stmt).all():
+            item = items.setdefault(
+                animal_id,
+                AnimalMovementsItem(
                     animal_race=animal_race,
-                    animal_chip_code=animal_chip_code,
                     animal_name=animal_name,
-                    animal_sex=animal_sex,
                     animal_birth_date=animal_birth_date,
-                    entry_date=animal_entry_date,
+                    animal_sex=animal_sex,
+                    animal_chip_code=animal_chip_code,
+                    movements=[],
+                ),
+            )
+            item.movements.append(
+                AnimalReportMovement(
+                    entry_date=entry_date,
                     entry_type=entry_type,
-                    entry_city=entry_city,
+                    exit_date=exit_date,
+                    exit_type=exit_type,
+                    city=city,
                 )
-                for (
-                    animal_id,
-                    animal_race,
-                    animal_name,
-                    animal_birth_date,
-                    animal_sex,
-                    animal_chip_code,
-                    animal_entry_date,
-                    entry_type,
-                    entry_city,
-                ) in entries
-            ],
-            total=len(entries),
+            )
+
+        return AnimalReportResult[AnimalMovementsItem](
+            items=list(items.values()), total=len(items)
         )
-        return result
+
+    def count_animal_entries(
+        self, query: AnimalEntriesQuery
+    ) -> AnimalReportResult[AnimalMovementsItem]:
+        conditions = [
+            AnimalEntry.entry_date.is_not(None),
+            AnimalEntry.entry_date >= query.from_date,
+            AnimalEntry.entry_date <= query.to_date,
+        ]
+        if query.entry_types:
+            conditions.append(AnimalEntry.entry_type.in_(query.entry_types))
+
+        return self._animal_movements(
+            query.race_ids, query.city_code, *conditions
+        )
 
     def count_animal_exits(
         self, query: AnimalExitsQuery
-    ) -> AnimalReportResult[AnimalExitsItem]:
-        stmt = (
-            select(
-                Animal.id,
-                Race.name,
-                Animal.name,
-                Animal.birth_date,
-                Animal.sex,
-                Animal.chip_code,
-                AnimalEntry.exit_date,
-                AnimalEntry.exit_type,
-            )
-            .where(
-                AnimalEntry.exit_date.is_not(None),
-                AnimalEntry.exit_date <= query.to_date,
-                AnimalEntry.exit_date >= query.from_date,
-                Animal.deleted_at.is_(None),
-                Animal.race_id.in_(query.race_ids),
-            )
-            .join(Animal, Animal.id == AnimalEntry.animal_id)
-            .join(Race, Race.id == Animal.race_id)
-        )
-        if query.city_code:
-            stmt = stmt.where(AnimalEntry.origin_city_code == query.city_code)
-
+    ) -> AnimalReportResult[AnimalMovementsItem]:
+        conditions = [
+            AnimalEntry.exit_date.is_not(None),
+            AnimalEntry.exit_date >= query.from_date,
+            AnimalEntry.exit_date <= query.to_date,
+        ]
         if query.exit_types:
-            stmt = stmt.where(AnimalEntry.exit_type.in_(query.exit_types))
+            conditions.append(AnimalEntry.exit_type.in_(query.exit_types))
 
-        stmt = stmt.order_by(
-            AnimalEntry.exit_date, Race.name, Animal.name, AnimalEntry.id
+        return self._animal_movements(
+            query.race_ids, query.city_code, *conditions
         )
-
-        exits = self.session.execute(stmt).all()
-
-        result = AnimalReportResult[AnimalExitsItem](
-            items=[
-                AnimalExitsItem(
-                    animal_race=animal_race,
-                    animal_chip_code=animal_chip_code,
-                    animal_name=animal_name,
-                    animal_sex=animal_sex,
-                    animal_birth_date=animal_birth_date,
-                    exit_date=animal_exit_date,
-                    exit_type=exit_type,
-                )
-                for (
-                    animal_id,
-                    animal_race,
-                    animal_name,
-                    animal_birth_date,
-                    animal_sex,
-                    animal_chip_code,
-                    animal_exit_date,
-                    exit_type,
-                ) in exits
-            ],
-            total=len(exits),
-        )
-        return result
 
     def get_animal_overview(
         self, query: AnimalOverviewQuery

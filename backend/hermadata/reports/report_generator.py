@@ -9,7 +9,8 @@ from typing import Annotated
 
 import openpyxl
 from jinja2 import Environment
-from openpyxl.styles import Alignment, Font, PatternFill
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 from pydantic import (
     AfterValidator,
@@ -38,12 +39,11 @@ from hermadata.constants import (
 from hermadata.repositories.animal.models import (
     AnimalDaysQuery,
     AnimalDaysResult,
-    AnimalEntriesItem,
     AnimalEntriesQuery,
-    AnimalExitsItem,
     AnimalExitsQuery,
     AnimalListReportExtraField,
     AnimalListReportItem,
+    AnimalMovementsItem,
     AnimalOverviewQuery,
     AnimalOverviewResult,
     AnimalPresenceItem,
@@ -94,6 +94,122 @@ _SECTION_FILLS = {
 }
 # Characters not allowed in Excel sheet names
 _SHEET_NAME_FORBIDDEN = re.compile(r"[\\/*?:\[\]]")
+
+_MOVEMENTS_HEADER_FILL = PatternFill("solid", fgColor="E5E7EB")
+_THIN = Side(style="thin", color="9CA3AF")
+_CELL_BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
+_CELL_ALIGNMENT = Alignment(vertical="top", wrap_text=True)
+# (header, width) of the entries/exits report columns. The stay columns
+# fit their longest values on one line, so that a wrapped value does not
+# shift the lines of the other cells; the page is then scaled to fit the
+# width of a landscape A4
+_MOVEMENTS_COLUMNS: list[tuple[str, float]] = [
+    ("Tipo", 7),
+    ("Nome", 18),
+    ("Chip", 20),
+    ("Data nascita", 11),
+    ("Sesso", 6),
+    ("Comune", 26),
+    ("Data ingresso", 11),
+    ("Tipo ingresso", 36),
+    ("Data uscita", 11),
+    ("Tipo uscita", 25),
+]
+# Points per line of text (Calibri 11), to size rows with several stays
+_LINE_HEIGHT = 15
+
+
+def _movement_lines(values) -> str:
+    """One line per stay, "-" for a missing value so that the lines of
+    the date and type cells stay aligned."""
+    return "\n".join(v or "-" for v in values)
+
+
+def _write_movements_sheet(
+    ws: Worksheet, title: str, items: list[AnimalMovementsItem]
+):
+    """Entries/exits report: one row per animal, its stays one per line
+    in the entry/exit cells, laid out to print on landscape A4 pages."""
+    ws.title = "Report"
+    ws.append([title])
+    ws["A1"].font = Font(bold=True, size=14)
+    ws.merge_cells(
+        start_row=1,
+        start_column=1,
+        end_row=1,
+        end_column=len(_MOVEMENTS_COLUMNS),
+    )
+
+    ws.append([header for header, _ in _MOVEMENTS_COLUMNS])
+    for cell in ws[2]:
+        cell.font = _BOLD
+        cell.fill = _MOVEMENTS_HEADER_FILL
+        cell.border = _CELL_BORDER
+        cell.alignment = Alignment(vertical="center", wrap_text=True)
+
+    for item in items:
+        stays = item.movements
+        ws.append(
+            [
+                item.animal_race,
+                item.animal_name,
+                item.animal_chip_code,
+                item.animal_birth_date,
+                item.animal_sex,
+                _movement_lines(s.city for s in stays),
+                _movement_lines(
+                    s.entry_date and transform_date_to_string(s.entry_date)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.entry_type and ENTRY_TYPE_LABELS.get(s.entry_type)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.exit_date and transform_date_to_string(s.exit_date)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.exit_type and EXIT_TYPE_LABELS.get(s.exit_type)
+                    for s in stays
+                ),
+            ]
+        )
+        row = ws.max_row
+        for cell in ws[row]:
+            cell.border = _CELL_BORDER
+            cell.alignment = _CELL_ALIGNMENT
+        ws.cell(row, 4).number_format = "DD/MM/YYYY"
+        ws.row_dimensions[row].height = _LINE_HEIGHT * max(len(stays), 1)
+
+    ws.append([])
+    ws.append([f"Totale animali: {len(items)}"])
+    _bold_last_row(ws)
+
+    for index, (_, width) in enumerate(_MOVEMENTS_COLUMNS, start=1):
+        ws.column_dimensions[get_column_letter(index)].width = width
+
+    # Print setup: landscape A4, every column on one page wide, the title
+    # and header repeated on each page, page numbers in the footer
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_options.horizontalCentered = True
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top = ws.page_margins.bottom = 0.6
+    ws.page_margins.header = ws.page_margins.footer = 0.3
+    ws.print_title_rows = "1:2"
+    ws.oddFooter.center.text = "Pagina &P di &N"
+    ws.freeze_panes = "A3"
+
+
+def _movements_title(kind: str, query) -> str:
+    return (
+        f"{kind} dal {transform_date_to_string(query.from_date)}"
+        f" al {transform_date_to_string(query.to_date)}"
+    )
 
 
 class _OverviewSection(BaseModel):
@@ -583,40 +699,16 @@ class ReportGenerator:
     def generate_animal_entries_report(
         self,
         query: AnimalEntriesQuery,
-        data: AnimalReportResult[AnimalEntriesItem],
+        data: AnimalReportResult[AnimalMovementsItem],
         format: ReportFormat = ReportFormat.excel,
     ) -> tuple[str, bytes]:
         if format != ReportFormat.excel:
             raise Exception("format not supported")
 
         wb = openpyxl.Workbook()
-
-        ws = wb.active
-        ws.append(
-            [
-                "Data ingresso",
-                "Tipo",
-                "Nome",
-                "Chip",
-                "Data nascita",
-                "Sesso",
-                "Tipo Ingresso",
-                "Comune",
-            ]
+        _write_movements_sheet(
+            wb.active, _movements_title("Ingressi", query), data.items
         )
-        for d in data.items:
-            ws.append(
-                [
-                    d.entry_date,
-                    d.animal_race,
-                    d.animal_name,
-                    d.animal_chip_code,
-                    d.animal_birth_date,
-                    d.animal_sex,
-                    ENTRY_TYPE_LABELS[d.entry_type],
-                    d.entry_city,
-                ]
-            )
 
         filename = (
             f"ingressi_{query.from_date.strftime('%Y-%m-%d')}"
@@ -627,9 +719,7 @@ class ReportGenerator:
         fp = BytesIO()
         wb.save(fp)
 
-        bytes_data = fp.getvalue()
-
-        return filename, bytes_data
+        return filename, fp.getvalue()
 
     def generate_animal_overview_report(
         self,
@@ -719,38 +809,16 @@ class ReportGenerator:
     def generate_animal_exits_report(
         self,
         query: AnimalExitsQuery,
-        data: AnimalReportResult[AnimalExitsItem],
+        data: AnimalReportResult[AnimalMovementsItem],
         format: ReportFormat = ReportFormat.excel,
     ) -> tuple[str, bytes]:
         if format != ReportFormat.excel:
             raise Exception("format not supported")
 
         wb = openpyxl.Workbook()
-
-        ws = wb.active
-        ws.append(
-            [
-                "Data uscita",
-                "Tipo",
-                "Nome",
-                "Chip",
-                "Data nascita",
-                "Sesso",
-                "Tipo uscita",
-            ]
+        _write_movements_sheet(
+            wb.active, _movements_title("Uscite", query), data.items
         )
-        for d in data.items:
-            ws.append(
-                [
-                    d.exit_date,
-                    d.animal_race,
-                    d.animal_name,
-                    d.animal_chip_code,
-                    d.animal_birth_date,
-                    d.animal_sex,
-                    EXIT_TYPE_LABELS[d.exit_type],
-                ]
-            )
 
         filename = (
             f"uscite_{query.from_date.strftime('%Y-%m-%d')}"
@@ -761,6 +829,4 @@ class ReportGenerator:
         fp = BytesIO()
         wb.save(fp)
 
-        bytes_data = fp.getvalue()
-
-        return filename, bytes_data
+        return filename, fp.getvalue()
