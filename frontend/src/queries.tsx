@@ -188,7 +188,27 @@ export const useAdopterQuery = (id: number | null | undefined) =>
 export const useVetSearchQuery = (queryData: VetSearch) =>
     useQuery(["vet-search", queryData], {
         queryFn: () => apiService.searchVet(queryData),
-        staleTime: Infinity,
+        keepPreviousData: true,
+        staleTime: 30_000,
+    })
+
+export const useVetQuery = (id: number) =>
+    useQuery(["vet", id], {
+        queryFn: () => apiService.getVet(id),
+        enabled: Number.isFinite(id),
+    })
+
+export const useVetProfileQuery = (id: number) =>
+    useQuery(["vet-profile", id], {
+        queryFn: () => apiService.getVetProfile(id),
+        enabled: Number.isFinite(id),
+        retry: false,
+    })
+
+export const useVetDocumentsQuery = (id: number) =>
+    useQuery(["vet-documents", id], {
+        queryFn: () => apiService.getVetDocuments(id),
+        enabled: Number.isFinite(id),
     })
 
 export const useRolesQuery = () =>

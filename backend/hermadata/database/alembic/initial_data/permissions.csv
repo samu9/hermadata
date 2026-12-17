@@ -16,3 +16,5 @@ BDA,browse_deleted_animals,Visualizza animali eliminati
 AAE,add_animal_event,Aggiungi eventi animale
 UAI,upload_animal_image,Carica e gestisci foto animali
 BAE,browse_animal_events,Visualizza cronologia eventi animale
+EV,edit_vet,Modifica dati veterinari
+UVD,upload_vet_document,Carica documenti dei veterinari

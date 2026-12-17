@@ -111,6 +111,12 @@ const ApiEndpoints = {
     vet: {
         create: "/vet",
         search: "/vet/search",
+        getById: (id: number) => `/vet/${id}`,
+        update: (id: number) => `/vet/${id}`,
+        profile: (id: number) => `/vet/${id}/profile`,
+        documents: (id: number) => `/vet/${id}/documents`,
+        deleteDocument: (id: number, vetDocumentId: number) =>
+            `/vet/${id}/documents/${vetDocumentId}`,
     },
     structure: {
         getAll: "/structure",

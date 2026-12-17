@@ -1,18 +1,23 @@
 import NewItemButton from "../components/NewItemButton"
 import { PageTitle } from "../components/typography"
-import NewVetForm from "../components/vet/NewVetForm"
+import VetForm from "../components/vet/VetForm"
 import VetList from "../components/vet/VetList"
+import { Permission } from "../constants"
+import { useAuth } from "../contexts/AuthContext"
 
 const VetsPage = () => {
+    const { can } = useAuth()
     return (
         <div>
             <PageTitle>Veterinari</PageTitle>
             <VetList />
-            <NewItemButton
-                label="Nuovo veterinario"
-                successLabel="Nuovo veterinario"
-                formComponent={<NewVetForm />}
-            />
+            {can(Permission.EDIT_VET) && (
+                <NewItemButton
+                    label="Nuovo veterinario"
+                    successLabel="Veterinario registrato"
+                    formComponent={<VetForm />}
+                />
+            )}
         </div>
     )
 }

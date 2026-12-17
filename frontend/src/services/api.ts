@@ -78,8 +78,14 @@ import {
 import ApiEndpoints from "./apiEndpoints"
 import {
     NewVet,
+    NewVetDocument,
     PaginatedVetSearchResult,
     Vet,
+    VetDocument,
+    vetDocumentSchema,
+    VetProfile,
+    vetProfileSchema,
+    vetSchema,
     VetSearch,
 } from "../models/vet.schema"
 import {
@@ -774,7 +780,48 @@ class ApiService {
     async newVet(data: NewVet): Promise<Vet> {
         const result = await this.post<Vet>(ApiEndpoints.vet.create, data)
 
-        return result
+        return vetSchema.parse(result)
+    }
+
+    async getVet(id: number): Promise<Vet> {
+        const result = await this.get<Vet>(ApiEndpoints.vet.getById(id))
+        return vetSchema.parse(result)
+    }
+
+    async updateVet(id: number, data: NewVet): Promise<Vet> {
+        const result = await this.put<Vet>(ApiEndpoints.vet.update(id), data)
+        return vetSchema.parse(result)
+    }
+
+    async getVetProfile(id: number): Promise<VetProfile> {
+        const result = await this.get<VetProfile>(
+            ApiEndpoints.vet.profile(id),
+        )
+        return vetProfileSchema.parse(result)
+    }
+
+    async getVetDocuments(id: number): Promise<VetDocument[]> {
+        const result = await this.get<VetDocument[]>(
+            ApiEndpoints.vet.documents(id),
+        )
+        return z.array(vetDocumentSchema).parse(result)
+    }
+
+    async newVetDocument(
+        id: number,
+        data: NewVetDocument,
+    ): Promise<VetDocument> {
+        const result = await this.post<VetDocument>(
+            ApiEndpoints.vet.documents(id),
+            data,
+        )
+        return vetDocumentSchema.parse(result)
+    }
+
+    async deleteVetDocument(id: number, vetDocumentId: number): Promise<void> {
+        await this.inst.delete(
+            ApiEndpoints.vet.deleteDocument(id, vetDocumentId),
+        )
     }
 
     // Authentication methods
