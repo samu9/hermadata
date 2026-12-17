@@ -9,7 +9,7 @@ import {
     animalEntriesReportSchema,
     AnimalEntriesReportSchema,
 } from "../models/animal.schema"
-import { useEntryTypesQuery } from "../queries"
+import { useAllowedEntryTypes } from "../hooks/useAllowedEntryTypes"
 import ControlledCityPicker from "./forms/city/ControlledCityPicker"
 import ControlledInputDate from "./forms/ControlledInputDate"
 import ControlledRaceMultiSelect from "./forms/ControlledRaceMultiSelect"
@@ -17,7 +17,8 @@ import ControlledTypesMultiSelect from "./forms/ControlledTypesMultiSelect"
 import { SubTitle } from "./typography"
 
 const AnimalEntriesForm = () => {
-    const entryTypesQuery = useEntryTypesQuery()
+    // Users bound to some entry types can only extract those
+    const entryTypes = useAllowedEntryTypes()
 
     const form = useForm<AnimalEntriesReportSchema>({
         defaultValues: { race_ids: [], entry_types: [] },
@@ -72,7 +73,7 @@ const AnimalEntriesForm = () => {
                             <ControlledTypesMultiSelect
                                 name="entry_types"
                                 label="Tipi di ingresso"
-                                options={entryTypesQuery.data}
+                                options={entryTypes}
                                 placeholder="Seleziona almeno un tipo"
                             />
                         </div>

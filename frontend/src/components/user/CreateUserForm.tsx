@@ -12,6 +12,7 @@ import { apiService } from "../../main"
 import { CreateUser } from "../../models/user.schema"
 import { useRolesQuery } from "../../queries"
 import ComuniMultiAutoComplete from "../forms/city/ComuniMultiAutoComplete"
+import EntryTypesMultiSelect from "./EntryTypesMultiSelect"
 import ControlledDropdown from "../forms/ControlledDropdown"
 
 const createUserSchema = z
@@ -25,6 +26,7 @@ const createUserSchema = z
         confirmPassword: z.string(),
         role_name: z.string().min(1, "Seleziona un ruolo"),
         city_codes: z.array(z.string()).optional(),
+        entry_types: z.array(z.string()).optional(),
         is_superuser: z.boolean().default(false),
         is_active: z.boolean().default(true),
     })
@@ -54,6 +56,7 @@ const CreateUserForm: React.FC<CreateUserFormProps> = ({ onUserCreated }) => {
             confirmPassword: "",
             role_name: "",
             city_codes: [],
+            entry_types: [],
             is_superuser: false,
             is_active: true,
         },
@@ -230,6 +233,31 @@ const CreateUserForm: React.FC<CreateUserFormProps> = ({ onUserCreated }) => {
                             <small className="text-surface-500">
                                 Digita il nome di un comune per cercarlo. È possibile
                                 selezionare più comuni, anche di province diverse.
+                            </small>
+                        </div>
+
+                        {/* Entry types selection */}
+                        <div className="flex flex-col gap-2">
+                            <label
+                                htmlFor="entry-types"
+                                className="text-sm font-medium text-surface-700"
+                            >
+                                Tipi di ingresso di competenza
+                            </label>
+                            <Controller
+                                name="entry_types"
+                                control={control}
+                                render={({ field }) => (
+                                    <EntryTypesMultiSelect
+                                        id="entry-types"
+                                        value={field.value ?? []}
+                                        onChange={field.onChange}
+                                        className="w-full"
+                                    />
+                                )}
+                            />
+                            <small className="text-surface-500">
+                                Nessun tipo selezionato = tutti i tipi di ingresso.
                             </small>
                         </div>
 
