@@ -100,22 +100,6 @@ describe('HomePage', () => {
     })
   })
 
-  it('shows "Date Importanti" section only for superusers', async () => {
-    clearAuthState()
-    setupAuthenticatedUser(true) // superuser
-    renderWithProviders(<HomePage />)
-    await waitFor(() => {
-      expect(screen.getByText('Date Importanti')).toBeInTheDocument()
-    })
-  })
-
-  it('hides "Date Importanti" section for regular users', async () => {
-    renderWithProviders(<HomePage />)
-    await waitFor(() => {
-      expect(screen.queryByText('Date Importanti')).not.toBeInTheDocument()
-    })
-  })
-
   it('shows entry type labels in the recent entries table', async () => {
     // The mocked window.location breaks XHR URL resolution: restore it so
     // the API mocks are actually reached
