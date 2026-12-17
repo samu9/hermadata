@@ -511,20 +511,27 @@ class AnimalReportBaseItem(BaseModel):
     animal_sex: Sex | None = None
 
 
-class AnimalEntriesItem(AnimalReportBaseItem):
-    entry_date: date
-    entry_type: EntryType
-    entry_city: str
+class AnimalReportMovement(BaseModel):
+    """One stay (AnimalEntry) of an animal in the entries/exits reports."""
+
+    entry_date: date | None = None
+    entry_type: EntryType | None = None
+    exit_date: date | None = None
+    exit_type: ExitType | None = None
+    # Comune of origin of the entry
+    city: str | None = None
+
+
+class AnimalMovementsItem(AnimalReportBaseItem):
+    """One animal in the entries/exits reports, with the stays matching
+    the report filters, sorted by entry date."""
+
+    movements: list[AnimalReportMovement]
 
 
 class AnimalReportResult(BaseModel, Generic[T]):
     items: list[T]
     total: int
-
-
-class AnimalExitsItem(AnimalReportBaseItem):
-    exit_date: date
-    exit_type: ExitType
 
 
 class AnimalPresenceItem(BaseModel):

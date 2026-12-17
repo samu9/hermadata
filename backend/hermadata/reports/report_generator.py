@@ -6,7 +6,7 @@ from collections import defaultdict
 from datetime import date
 from enum import Enum
 from io import BytesIO
-from typing import Annotated
+from typing import Annotated, NamedTuple
 
 import openpyxl
 from jinja2 import Environment
@@ -41,12 +41,11 @@ from hermadata.constants import (
 from hermadata.repositories.animal.models import (
     AnimalDaysQuery,
     AnimalDaysResult,
-    AnimalEntriesItem,
     AnimalEntriesQuery,
-    AnimalExitsItem,
     AnimalExitsQuery,
     AnimalListReportExtraField,
     AnimalListReportItem,
+    AnimalMovementsItem,
     AnimalOverviewQuery,
     AnimalOverviewResult,
     AnimalPresenceItem,
@@ -89,11 +88,27 @@ class ReportFormat(Enum):
 DEFAULT_EXTENSIONS: dict[ReportFormat, str] = {ReportFormat.excel: "xlsx"}
 
 
+# App theme colors (frontend/src/index.css): teal primary, slate surface
+_PRIMARY_50 = "F0FDFA"
+_PRIMARY_100 = "CCFBF1"
+_PRIMARY_600 = "0D9488"
+_PRIMARY_800 = "115E59"
+_PRIMARY_900 = "134E4A"
+_SURFACE_100 = "F1F5F9"
+_SURFACE_200 = "E2E8F0"
+_SURFACE_400 = "94A3B8"
+_SURFACE_600 = "475569"
+_SURFACE_900 = "0F172A"
+_WHITE = "FFFFFF"
+
 # Same font as the workbook default: without a name viewers fall back to
 # their own default (a serif one in LibreOffice)
-_BOLD = Font(name="Calibri", bold=True)
+_FONT = "Calibri"
+_BOLD = Font(name=_FONT, bold=True, color=_SURFACE_900)
+_BODY_FONT = Font(name=_FONT, color=_SURFACE_900)
+_TITLE_FONT = Font(name=_FONT, bold=True, size=14, color=_PRIMARY_800)
 _CENTER = Alignment(horizontal="center", vertical="center", wrap_text=True)
-_THIN = Side(style="thin")
+_THIN = Side(style="thin", color=_SURFACE_400)
 _BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 # Minimum width (in characters) of the entry/exit type columns: long
 # labels wrap on more lines instead of widening the table past the page
@@ -110,20 +125,157 @@ _FILTER_VALUE_COLUMNS = 5
 # _setup_landscape_print, in points (a bit less in height, for safety)
 _PAGE_WIDTH_PT = 842 - 0.4 * 2 * 72
 _PAGE_HEIGHT_PT = 595 - 0.5 * 2 * 72 - 20
-# As in the shelter's sheet: a darker fill on the lead columns (comune,
-# race), a lighter one on the section's type columns
-_SECTION_FILLS = {
-    "Entrate": PatternFill("solid", fgColor="FFF2CC"),
-    "Uscite": PatternFill("solid", fgColor="DDEBF7"),
+
+
+class _HeaderStyle(NamedTuple):
+    """Fill and font of a header cell."""
+
+    fill: PatternFill
+    font: Font
+
+
+def _header_style(background: str, color: str) -> _HeaderStyle:
+    return _HeaderStyle(
+        fill=PatternFill("solid", fgColor=background),
+        font=Font(name=_FONT, bold=True, color=color),
+    )
+
+
+# As in the shelter's sheet: a darker header on the lead columns (comune,
+# race), a lighter one on the section's type columns. Entries in the
+# theme's teal, exits in its slate
+_SECTION_STYLES = {
+    "Entrate": _header_style(_PRIMARY_100, _PRIMARY_900),
+    "Uscite": _header_style(_SURFACE_200, _SURFACE_900),
 }
-_LEAD_FILLS = {
-    "Entrate": PatternFill("solid", fgColor="F8CBAD"),
-    "Uscite": PatternFill("solid", fgColor="B4C6E7"),
+_LEAD_STYLES = {
+    "Entrate": _header_style(_PRIMARY_600, _WHITE),
+    "Uscite": _header_style(_SURFACE_600, _WHITE),
 }
 # Lead column of the daily sheets, shared by both sections
-_NEUTRAL_FILL = PatternFill("solid", fgColor="D9D9D9")
+_NEUTRAL_STYLE = _header_style(_SURFACE_100, _SURFACE_900)
 # Characters not allowed in Excel sheet names
 _SHEET_NAME_FORBIDDEN = re.compile(r"[\\/*?:\[\]]")
+
+_MOVEMENTS_HEADER = _header_style(_PRIMARY_600, _WHITE)
+_MOVEMENTS_STRIPE_FILL = PatternFill("solid", fgColor=_PRIMARY_50)
+_CELL_ALIGNMENT = Alignment(vertical="top", wrap_text=True)
+# (header, width) of the entries/exits report columns. The stay columns
+# fit their longest values on one line, so that a wrapped value does not
+# shift the lines of the other cells; the page is then scaled to fit the
+# width of a landscape A4
+_MOVEMENTS_COLUMNS: list[tuple[str, float]] = [
+    ("Tipo", 7),
+    ("Nome", 18),
+    ("Chip", 20),
+    ("Data nascita", 11),
+    ("Sesso", 6),
+    ("Comune", 26),
+    ("Data ingresso", 11),
+    ("Tipo ingresso", 36),
+    ("Data uscita", 11),
+    ("Tipo uscita", 25),
+]
+# Points per line of text (Calibri 11), to size rows with several stays
+_LINE_HEIGHT = 15
+
+
+def _movement_lines(values) -> str:
+    """One line per stay, "-" for a missing value so that the lines of
+    the date and type cells stay aligned."""
+    return "\n".join(v or "-" for v in values)
+
+
+def _write_movements_sheet(
+    ws: Worksheet, title: str, items: list[AnimalMovementsItem]
+):
+    """Entries/exits report: one row per animal, its stays one per line
+    in the entry/exit cells, laid out to print on landscape A4 pages."""
+    ws.title = "Report"
+    ws.append([title])
+    ws["A1"].font = _TITLE_FONT
+    ws.row_dimensions[1].height = 24
+    ws.merge_cells(
+        start_row=1,
+        start_column=1,
+        end_row=1,
+        end_column=len(_MOVEMENTS_COLUMNS),
+    )
+
+    ws.append([header for header, _ in _MOVEMENTS_COLUMNS])
+    for cell in ws[2]:
+        cell.font = _MOVEMENTS_HEADER.font
+        cell.fill = _MOVEMENTS_HEADER.fill
+        cell.border = _BORDER
+        cell.alignment = Alignment(vertical="center", wrap_text=True)
+
+    for index, item in enumerate(items):
+        stays = item.movements
+        ws.append(
+            [
+                item.animal_race,
+                item.animal_name,
+                item.animal_chip_code,
+                item.animal_birth_date,
+                item.animal_sex,
+                _movement_lines(s.city for s in stays),
+                _movement_lines(
+                    s.entry_date and transform_date_to_string(s.entry_date)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.entry_type and ENTRY_TYPE_LABELS.get(s.entry_type)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.exit_date and transform_date_to_string(s.exit_date)
+                    for s in stays
+                ),
+                _movement_lines(
+                    s.exit_type and EXIT_TYPE_LABELS.get(s.exit_type)
+                    for s in stays
+                ),
+            ]
+        )
+        row = ws.max_row
+        for cell in ws[row]:
+            cell.border = _BORDER
+            cell.alignment = _CELL_ALIGNMENT
+            cell.font = _BODY_FONT
+            # Alternate rows, to follow an animal across the page
+            if index % 2:
+                cell.fill = _MOVEMENTS_STRIPE_FILL
+        ws.cell(row, 4).number_format = "DD/MM/YYYY"
+        ws.row_dimensions[row].height = _LINE_HEIGHT * max(len(stays), 1)
+
+    ws.append([])
+    ws.append([f"Totale animali: {len(items)}"])
+    ws.cell(ws.max_row, 1).font = _BOLD
+
+    for index, (_, width) in enumerate(_MOVEMENTS_COLUMNS, start=1):
+        ws.column_dimensions[get_column_letter(index)].width = width
+
+    # Print setup: landscape A4, every column on one page wide, the title
+    # and header repeated on each page, page numbers in the footer
+    ws.page_setup.orientation = ws.ORIENTATION_LANDSCAPE
+    ws.page_setup.paperSize = ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth = 1
+    ws.page_setup.fitToHeight = 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_options.horizontalCentered = True
+    ws.page_margins.left = ws.page_margins.right = 0.4
+    ws.page_margins.top = ws.page_margins.bottom = 0.6
+    ws.page_margins.header = ws.page_margins.footer = 0.3
+    ws.print_title_rows = "1:2"
+    ws.oddFooter.center.text = "Pagina &P di &N"
+    ws.freeze_panes = "A3"
+
+
+def _movements_title(kind: str, query) -> str:
+    return (
+        f"{kind} dal {transform_date_to_string(query.from_date)}"
+        f" al {transform_date_to_string(query.to_date)}"
+    )
 
 
 class _OverviewSection(BaseModel):
@@ -287,7 +439,7 @@ def _write_type_headers(
     ws: Worksheet,
     lead: list[str],
     sections: list[_OverviewSection],
-    lead_fill: PatternFill,
+    lead_style: _HeaderStyle,
 ):
     """Two header rows: the lead columns (merged vertically), then a
     group header per section over its type columns."""
@@ -306,7 +458,8 @@ def _write_type_headers(
             start_row=top, start_column=col, end_row=top + 1, end_column=col
         )
         for r in (top, top + 1):
-            ws.cell(r, col).fill = lead_fill
+            ws.cell(r, col).fill = lead_style.fill
+            ws.cell(r, col).font = lead_style.font
     col = len(lead) + 1
     for section in sections:
         last = col + len(section.types) - 1
@@ -314,15 +467,16 @@ def _write_type_headers(
             ws.merge_cells(
                 start_row=top, start_column=col, end_row=top, end_column=last
             )
+        style = _SECTION_STYLES[section.title]
         for c in range(col, last + 1):
             for r in (top, top + 1):
-                ws.cell(r, c).fill = _SECTION_FILLS[section.title]
+                ws.cell(r, c).fill = style.fill
+                ws.cell(r, c).font = style.font
         col = last + 1
     # Only this table's cells: another table above may be wider
     for r in (top, top + 1):
         for c in range(1, col):
             cell = ws.cell(r, c)
-            cell.font = _BOLD
             cell.alignment = _CENTER
             cell.border = _BORDER
 
@@ -334,6 +488,7 @@ def _style_table_body(ws: Worksheet, first_row: int, columns: int):
             cell = ws.cell(r, c)
             cell.border = _BORDER
             cell.alignment = _CENTER
+            cell.font = _BODY_FONT
 
 
 def _format_overview_filters(ws: Worksheet, filter_rows: range):
@@ -371,7 +526,8 @@ def _write_overview_summary(
     fits the width of a landscape page."""
     ws.title = "Riepilogo"
     ws.append(["Riepilogo animali"])
-    _bold_last_row(ws)
+    ws["A1"].font = _TITLE_FONT
+    ws.row_dimensions[1].height = 24
     ws.append(["Periodo", _overview_period(query)])
     ws.append(
         [
@@ -408,7 +564,7 @@ def _write_overview_summary(
     table_starts: list[int] = []
     for section in sections:
         ws.append([])
-        _write_type_headers(ws, lead, [section], _LEAD_FILLS[section.title])
+        _write_type_headers(ws, lead, [section], _LEAD_STYLES[section.title])
         header_row = ws.max_row
         table_starts.append(header_row - 1)
         for city_code, city_name in cities:
@@ -448,9 +604,10 @@ def _write_daily_sheet(
     movement, a column for each entry/exit type, then the totals (sum of
     the days)."""
     ws.append([title])
-    _bold_last_row(ws)
+    ws["A1"].font = _TITLE_FONT
+    ws.row_dimensions[1].height = 24
     ws.append([])
-    _write_type_headers(ws, ["Data"], sections, _NEUTRAL_FILL)
+    _write_type_headers(ws, ["Data"], sections, _NEUTRAL_STYLE)
 
     # (day, type) -> distinct animals, per section
     counts: list[dict[tuple[date, str], set[int]]] = []
@@ -766,40 +923,16 @@ class ReportGenerator:
     def generate_animal_entries_report(
         self,
         query: AnimalEntriesQuery,
-        data: AnimalReportResult[AnimalEntriesItem],
+        data: AnimalReportResult[AnimalMovementsItem],
         format: ReportFormat = ReportFormat.excel,
     ) -> tuple[str, bytes]:
         if format != ReportFormat.excel:
             raise Exception("format not supported")
 
         wb = openpyxl.Workbook()
-
-        ws = wb.active
-        ws.append(
-            [
-                "Data ingresso",
-                "Tipo",
-                "Nome",
-                "Chip",
-                "Data nascita",
-                "Sesso",
-                "Tipo Ingresso",
-                "Comune",
-            ]
+        _write_movements_sheet(
+            wb.active, _movements_title("Ingressi", query), data.items
         )
-        for d in data.items:
-            ws.append(
-                [
-                    d.entry_date,
-                    d.animal_race,
-                    d.animal_name,
-                    d.animal_chip_code,
-                    d.animal_birth_date,
-                    d.animal_sex,
-                    ENTRY_TYPE_LABELS[d.entry_type],
-                    d.entry_city,
-                ]
-            )
 
         filename = (
             f"ingressi_{query.from_date.strftime('%Y-%m-%d')}"
@@ -810,9 +943,7 @@ class ReportGenerator:
         fp = BytesIO()
         wb.save(fp)
 
-        bytes_data = fp.getvalue()
-
-        return filename, bytes_data
+        return filename, fp.getvalue()
 
     def generate_animal_overview_report(
         self,
@@ -902,38 +1033,16 @@ class ReportGenerator:
     def generate_animal_exits_report(
         self,
         query: AnimalExitsQuery,
-        data: AnimalReportResult[AnimalExitsItem],
+        data: AnimalReportResult[AnimalMovementsItem],
         format: ReportFormat = ReportFormat.excel,
     ) -> tuple[str, bytes]:
         if format != ReportFormat.excel:
             raise Exception("format not supported")
 
         wb = openpyxl.Workbook()
-
-        ws = wb.active
-        ws.append(
-            [
-                "Data uscita",
-                "Tipo",
-                "Nome",
-                "Chip",
-                "Data nascita",
-                "Sesso",
-                "Tipo uscita",
-            ]
+        _write_movements_sheet(
+            wb.active, _movements_title("Uscite", query), data.items
         )
-        for d in data.items:
-            ws.append(
-                [
-                    d.exit_date,
-                    d.animal_race,
-                    d.animal_name,
-                    d.animal_chip_code,
-                    d.animal_birth_date,
-                    d.animal_sex,
-                    EXIT_TYPE_LABELS[d.exit_type],
-                ]
-            )
 
         filename = (
             f"uscite_{query.from_date.strftime('%Y-%m-%d')}"
@@ -944,6 +1053,4 @@ class ReportGenerator:
         fp = BytesIO()
         wb.save(fp)
 
-        bytes_data = fp.getvalue()
-
-        return filename, bytes_data
+        return filename, fp.getvalue()

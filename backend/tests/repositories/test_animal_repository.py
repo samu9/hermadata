@@ -552,8 +552,10 @@ def test_count_exits(
     result = animal_repository.count_animal_exits(query)
 
     assert result.total == 1
-    assert result.items[0].exit_date == date(2024, 1, 3)
-    assert result.items[0].exit_type == ExitType.death
+    [movement] = result.items[0].movements
+    assert movement.entry_date == date(2024, 1, 1)
+    assert movement.exit_date == date(2024, 1, 3)
+    assert movement.exit_type == ExitType.death
 
     cats_only = query.model_copy(update={"race_ids": ["G"]})
     assert animal_repository.count_animal_exits(cats_only).total == 0
@@ -577,8 +579,7 @@ def test_count_exits(
     result = animal_repository.count_animal_exits(query)
 
     assert result.total == 2
-    # sorted by exit date
-    assert [i.exit_date for i in result.items] == [
+    assert [i.movements[0].exit_date for i in result.items] == [
         date(2024, 1, 3),
         date(2024, 3, 1),
     ]
@@ -965,9 +966,78 @@ def test_count_animal_entries_ordered_by_date(
         )
     )
 
-    dates = [item.entry_date for item in result.items]
+    dates = [item.movements[0].entry_date for item in result.items]
     assert dates == sorted(dates)
     assert len(dates) == 3
+
+
+def test_count_animal_entries_grouped_by_animal_and_sorted_by_race(
+    empty_db,
+    animal_repository: SQLAnimalRepository,
+    make_animal,
+    complete_animal_data,
+):
+    from hermadata.repositories.animal.models import AnimalEntriesQuery
+
+    def make(race_id: str, entry_date: date) -> int:
+        animal_id = make_animal(
+            NewAnimalModel(
+                race_id=race_id,
+                rescue_city_code="H501",
+                entry_type=EntryType.rescue,
+                structure_id=1,
+            )
+        )
+        animal_repository.complete_entry(
+            animal_id, CompleteEntryModel(entry_date=entry_date)
+        )
+        return animal_id
+
+    cat = make("G", date(2024, 1, 1))
+    late_dog = make("C", date(2024, 2, 1))
+    dog = make("C", date(2024, 1, 10))
+
+    # the dog comes back: two stays in the period
+    complete_animal_data(dog)
+    animal_repository.exit(
+        dog,
+        AnimalExit(exit_date=date(2024, 1, 20), exit_type=ExitType.death),
+    )
+    animal_repository.add_entry(
+        dog,
+        NewEntryModel(rescue_city_code="H501", entry_type=EntryType.rescue),
+    )
+    animal_repository.complete_entry(
+        dog, CompleteEntryModel(entry_date=date(2024, 3, 1))
+    )
+
+    query = AnimalEntriesQuery(
+        race_ids=["C", "G"],
+        from_date=date(2024, 1, 1),
+        to_date=date(2024, 12, 31),
+        city_code="H501",
+    )
+    result = animal_repository.count_animal_entries(query)
+
+    # Cane before Gatto, then by first entry date
+    assert [i.animal_race for i in result.items] == ["Cane", "Cane", "Gatto"]
+    assert result.total == 3
+    dog_item, late_dog_item, cat_item = result.items
+    assert [
+        (m.entry_date, m.exit_date, m.exit_type) for m in dog_item.movements
+    ] == [
+        (date(2024, 1, 10), date(2024, 1, 20), ExitType.death),
+        (date(2024, 3, 1), None, None),
+    ]
+    assert late_dog_item.movements[0].entry_date == date(2024, 2, 1)
+    assert cat_item.movements[0].entry_date == date(2024, 1, 1)
+    assert dog_item.movements[0].city
+    assert late_dog != cat
+
+    # only the stays entered in the period are listed
+    query = query.model_copy(update={"to_date": date(2024, 1, 31)})
+    result = animal_repository.count_animal_entries(query)
+    assert [len(i.movements) for i in result.items] == [1, 1]
 
 
 def test_temporary_adoption_exit(
