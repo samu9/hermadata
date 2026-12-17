@@ -5,6 +5,7 @@ from botocore.config import Config
 from botocore.exceptions import ClientError
 
 from hermadata.storage.base import StorageInterface
+from hermadata.storage.filenames import content_disposition
 
 logger = logging.getLogger(__name__)
 
@@ -84,7 +85,9 @@ class S3Storage(StorageInterface):
                 Params={
                     "Bucket": self.bucket_name,
                     "Key": key,
-                    "ResponseContentDisposition": f'inline; filename="{filename}"',
+                    "ResponseContentDisposition": content_disposition(
+                        filename
+                    ),
                     "ResponseContentType": mimetype,
                 },
                 ExpiresIn=expires_in,

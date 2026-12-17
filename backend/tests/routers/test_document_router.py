@@ -116,6 +116,9 @@ def test_serve_document_disk(
     assert stream_response.content == b"test"
     assert stream_response.headers["content-type"] == "plain/text"
     assert stream_response.headers["filename"] == "test.txt"
+    assert stream_response.headers["content-disposition"].startswith(
+        'inline; filename="test.txt"'
+    )
 
 
 def test_serve_document_not_found(app: TestClient):
