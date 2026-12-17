@@ -95,8 +95,18 @@ _SECTION_FILLS = {
 # Characters not allowed in Excel sheet names
 _SHEET_NAME_FORBIDDEN = re.compile(r"[\\/*?:\[\]]")
 
-_MOVEMENTS_HEADER_FILL = PatternFill("solid", fgColor="E5E7EB")
-_THIN = Side(style="thin", color="9CA3AF")
+# App theme colors (frontend/src/index.css): teal primary, slate surface
+_PRIMARY_50 = "F0FDFA"
+_PRIMARY_600 = "0D9488"
+_PRIMARY_800 = "115E59"
+_SURFACE_300 = "CBD5E1"
+_SURFACE_900 = "0F172A"
+
+_MOVEMENTS_HEADER_FILL = PatternFill("solid", fgColor=_PRIMARY_600)
+_MOVEMENTS_HEADER_FONT = Font(bold=True, color="FFFFFF")
+_MOVEMENTS_STRIPE_FILL = PatternFill("solid", fgColor=_PRIMARY_50)
+_MOVEMENTS_BODY_FONT = Font(color=_SURFACE_900)
+_THIN = Side(style="thin", color=_SURFACE_300)
 _CELL_BORDER = Border(left=_THIN, right=_THIN, top=_THIN, bottom=_THIN)
 _CELL_ALIGNMENT = Alignment(vertical="top", wrap_text=True)
 # (header, width) of the entries/exits report columns. The stay columns
@@ -132,7 +142,8 @@ def _write_movements_sheet(
     in the entry/exit cells, laid out to print on landscape A4 pages."""
     ws.title = "Report"
     ws.append([title])
-    ws["A1"].font = Font(bold=True, size=14)
+    ws["A1"].font = Font(bold=True, size=14, color=_PRIMARY_800)
+    ws.row_dimensions[1].height = 24
     ws.merge_cells(
         start_row=1,
         start_column=1,
@@ -142,12 +153,12 @@ def _write_movements_sheet(
 
     ws.append([header for header, _ in _MOVEMENTS_COLUMNS])
     for cell in ws[2]:
-        cell.font = _BOLD
+        cell.font = _MOVEMENTS_HEADER_FONT
         cell.fill = _MOVEMENTS_HEADER_FILL
         cell.border = _CELL_BORDER
         cell.alignment = Alignment(vertical="center", wrap_text=True)
 
-    for item in items:
+    for index, item in enumerate(items):
         stays = item.movements
         ws.append(
             [
@@ -179,12 +190,16 @@ def _write_movements_sheet(
         for cell in ws[row]:
             cell.border = _CELL_BORDER
             cell.alignment = _CELL_ALIGNMENT
+            cell.font = _MOVEMENTS_BODY_FONT
+            # Alternate rows, to follow an animal across the page
+            if index % 2:
+                cell.fill = _MOVEMENTS_STRIPE_FILL
         ws.cell(row, 4).number_format = "DD/MM/YYYY"
         ws.row_dimensions[row].height = _LINE_HEIGHT * max(len(stays), 1)
 
     ws.append([])
     ws.append([f"Totale animali: {len(items)}"])
-    _bold_last_row(ws)
+    ws.cell(ws.max_row, 1).font = Font(bold=True, color=_PRIMARY_800)
 
     for index, (_, width) in enumerate(_MOVEMENTS_COLUMNS, start=1):
         ws.column_dimensions[get_column_letter(index)].width = width

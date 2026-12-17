@@ -192,6 +192,12 @@ def _check_movements_sheet(sheet, title: str):
     assert sheet.print_title_rows == "$1:$2"
     assert sheet["H3"].alignment.wrap_text
 
+    # app theme colors: teal header, striped rows
+    assert sheet["A2"].fill.fgColor.rgb == "000D9488"
+    assert sheet["A2"].font.color.rgb == "00FFFFFF"
+    assert sheet["A3"].fill.fill_type is None
+    assert sheet["A4"].fill.fgColor.rgb == "00F0FDFA"
+
 
 def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
     query = AnimalEntriesQuery(
