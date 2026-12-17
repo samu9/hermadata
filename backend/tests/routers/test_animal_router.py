@@ -378,7 +378,11 @@ def test_animal_list_report_excludes_deleted(app: TestClient):
 
     class FakeService:
         def animal_list_report(
-            self, query, allowed_city_codes=None, extra_fields=None
+            self,
+            query,
+            allowed_city_codes=None,
+            extra_fields=None,
+            allowed_entry_types=None,
         ):
             received.append(query)
             return "elenco_animali.pdf", b"pdf"
@@ -828,6 +832,77 @@ def test_animal_overview_report_restricted_city(app: TestClient, empty_db):
     # Without a comune filter the user's comuni are used
     result = app.get("/animal/overview/report", params=params)
     assert result.status_code == 200
+
+
+def _entry_type_bound_user():
+    from hermadata.services.user_service import TokenData
+
+    return TokenData(
+        user_id=1,
+        email="test@test.it",
+        is_active=True,
+        is_superuser=False,
+        permissions=[],
+        entry_types=["R"],
+    )
+
+
+@pytest.mark.parametrize(
+    "url,params",
+    [
+        (
+            "/animal/overview/report",
+            {"race_ids": ["C"], "from_date": "2024-01-01"},
+        ),
+        (
+            "/animal/entries/report",
+            {
+                "race_ids": ["C"],
+                "from_date": "2024-01-01",
+                "to_date": "2024-12-31",
+                "city_code": "H501",
+            },
+        ),
+    ],
+)
+def test_reports_restricted_entry_types(
+    app: TestClient, empty_db, url, params
+):
+    from hermadata.initializations import get_current_user
+
+    app.app.dependency_overrides[get_current_user] = _entry_type_bound_user
+
+    result = app.get(url, params={**params, "entry_types": ["R", "P"]})
+    assert result.status_code == 403
+
+    result = app.get(url, params={**params, "entry_types": ["R"]})
+    assert result.status_code == 200
+
+
+def test_get_animal_restricted_entry_types(app: TestClient, make_animal):
+    from hermadata.initializations import get_current_user
+
+    rescue_id = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="H501",
+            entry_type=EntryType.rescue,
+            structure_id=1,
+        )
+    )
+    surrender_id = make_animal(
+        NewAnimalModel(
+            race_id="C",
+            rescue_city_code="H501",
+            entry_type=EntryType.private_surrender,
+            structure_id=1,
+        )
+    )
+
+    app.app.dependency_overrides[get_current_user] = _entry_type_bound_user
+
+    assert app.get(f"/animal/{rescue_id}").status_code == 200
+    assert app.get(f"/animal/{surrender_id}").status_code == 404
 
 
 def test_move_to_shelter(

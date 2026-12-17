@@ -187,3 +187,32 @@ def test_user_permissions_requires_superuser(app: TestClient, make_user):
         app.app.dependency_overrides[get_current_user] = superuser
 
     assert app.get(f"/user/{user_id}/permissions").status_code == 200
+
+
+def test_user_entry_types(app: TestClient):
+    email = f"{uuid4().hex}@test.it"
+    result = app.post(
+        "/user/",
+        json={"email": email, "password": "secret123", "entry_types": ["R"]},
+    )
+    assert result.status_code == 200
+    user_id = result.json()["id"]
+    assert result.json()["entry_types"] == ["R"]
+
+    result = app.post(
+        "/user/login", data={"username": email, "password": "secret123"}
+    )
+    assert result.json()["entry_types"] == ["R"]
+
+    result = app.put(f"/user/{user_id}", json={"entry_types": ["R", "P"]})
+    assert result.status_code == 200
+    users = {u["id"]: u for u in app.get("/user/").json()["items"]}
+    assert users[user_id]["entry_types"] == ["R", "P"]
+
+    # an empty list unbinds the user
+    app.put(f"/user/{user_id}", json={"entry_types": []})
+    users = {u["id"]: u for u in app.get("/user/").json()["items"]}
+    assert users[user_id]["entry_types"] == []
+
+    result = app.put(f"/user/{user_id}", json={"entry_types": ["X"]})
+    assert result.status_code == 422

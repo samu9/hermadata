@@ -4,7 +4,7 @@ from pydantic import BaseModel, ConfigDict, EmailStr
 from sqlalchemy import delete, func, insert, select, update
 from sqlalchemy.exc import NoResultFound
 
-from hermadata.constants import Permission
+from hermadata.constants import EntryType, Permission
 from hermadata.database.models import Permission as PermissionEntity
 from hermadata.database.models import (
     User,
@@ -23,6 +23,7 @@ class CreateUserModel(BaseModel):
     name: str | None = None
     surname: str | None = None
     city_codes: list[str] | None = None
+    entry_types: list[EntryType] | None = None
     is_active: bool = True
 
 
@@ -31,6 +32,7 @@ class UpdateUserModel(BaseModel):
     surname: str | None = None
     email: EmailStr | None = None
     city_codes: list[str] | None = None
+    entry_types: list[EntryType] | None = None
     is_active: bool | None = None
     is_superuser: bool | None = None
 
@@ -44,6 +46,7 @@ class UserModel(BaseModel):
     is_superuser: bool
     role_name: str | None = None
     city_codes: list[str] | None = None
+    entry_types: list[EntryType] | None = None
     created_at: datetime
     updated_at: datetime | None = None
     permissions: list[Permission] = []
@@ -106,7 +109,7 @@ class SQLUserRepository(SQLBaseRepository):
         role_id = self._get_role_id_by_name(data.role_name)
 
         # Create user data without role_name but with role_id
-        user_data = data.model_dump(exclude={"role_name"})
+        user_data = data.model_dump(mode="json", exclude={"role_name"})
         user_data["role_id"] = role_id
 
         result = self.add_entity(User, **user_data)
@@ -143,6 +146,7 @@ class SQLUserRepository(SQLBaseRepository):
             permissions=permissions,
             role_name=role_name,
             city_codes=user_data.city_codes,
+            entry_types=user_data.entry_types,
             is_active=user_data.is_active,
             is_superuser=user_data.is_superuser,
             created_at=user_data.created_at,
@@ -330,7 +334,7 @@ class SQLUserRepository(SQLBaseRepository):
     def update(self, user_id: int, data: UpdateUserModel):
         self.session.execute(
             update(User)
-            .values(data.model_dump(exclude_none=True))
+            .values(data.model_dump(mode="json", exclude_none=True))
             .where(User.id == user_id, User.deleted_at.is_(None))
         )
 
@@ -398,6 +402,7 @@ class SQLUserRepository(SQLBaseRepository):
                 permissions=permissions,
                 role_name=role_name,
                 city_codes=user.city_codes,
+                entry_types=user.entry_types,
                 is_active=user.is_active,
                 is_superuser=user.is_superuser,
                 created_at=user.created_at,

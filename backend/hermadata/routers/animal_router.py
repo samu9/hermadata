@@ -81,6 +81,22 @@ class ConfirmTemporaryAdoptionRequest(BaseModel):
     confirmation_date: date
 
 
+def allowed_entry_types(current_user: TokenData) -> list[str] | None:
+    """Entry types the user is bound to, None when not bound."""
+    return current_user.entry_types or None
+
+
+def check_entry_types(current_user: TokenData, entry_types: list[str]):
+    """Refuse the requested entry types outside the user's ones."""
+    if current_user.entry_types and not set(entry_types) <= set(
+        current_user.entry_types
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="Accesso negato per questo tipo di ingresso",
+        )
+
+
 @router.post("")
 def new_animal_entry(
     data: NewAnimalModel,
@@ -141,7 +157,11 @@ def search_animals(
         allowed_city_codes = current_user.city_codes
 
     query.structure_ids = structure_ids
-    result = repo.search(query, allowed_city_codes=allowed_city_codes)
+    result = repo.search(
+        query,
+        allowed_city_codes=allowed_city_codes,
+        allowed_entry_types=allowed_entry_types(current_user),
+    )
 
     return result
 
@@ -155,7 +175,9 @@ def get_animal_stats(
 ):
     query.structure_ids = structure_ids
     return repo.get_stats(
-        query, allowed_city_codes=current_user.city_codes or None
+        query,
+        allowed_city_codes=current_user.city_codes or None,
+        allowed_entry_types=allowed_entry_types(current_user),
     )
 
 
@@ -201,6 +223,7 @@ def serve_animal_list_report(
         query,
         allowed_city_codes=allowed_city_codes,
         extra_fields=extra_fields,
+        allowed_entry_types=allowed_entry_types(current_user),
     )
 
     return Response(
@@ -224,7 +247,9 @@ def serve_animal_days_report(
             status_code=403, detail="Accesso negato per questo comune"
         )
 
-    filename, report = service.days_report(query)
+    filename, report = service.days_report(
+        query, allowed_entry_types(current_user)
+    )
 
     return Response(
         content=report,
@@ -237,8 +262,13 @@ def serve_animal_days_report(
 def serve_animal_entries_report(
     query: Annotated[AnimalEntriesQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
+    current_user: Annotated[TokenData, Depends(get_current_user)],
 ):
-    filename, report = service.entries_report(query)
+    check_entry_types(current_user, query.entry_types)
+
+    filename, report = service.entries_report(
+        query, allowed_entry_types(current_user)
+    )
 
     return Response(
         content=report,
@@ -251,8 +281,11 @@ def serve_animal_entries_report(
 def serve_animal_exits_report(
     query: Annotated[AnimalExitsQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
+    current_user: Annotated[TokenData, Depends(get_current_user)],
 ):
-    filename, report = service.exits_report(query)
+    filename, report = service.exits_report(
+        query, allowed_entry_types(current_user)
+    )
 
     return Response(
         content=report,
@@ -276,7 +309,11 @@ def serve_animal_overview_report(
                 status_code=403, detail="Accesso negato per questo comune"
             )
 
-    filename, report = service.overview_report(query)
+    check_entry_types(current_user, query.entry_types)
+
+    filename, report = service.overview_report(
+        query, allowed_entry_types(current_user)
+    )
 
     return Response(
         content=report,
@@ -302,6 +339,7 @@ def get_animal(
             include_deleted=check_permission(
                 current_user, Permission.BROWSE_DELETED_ANIMALS
             ),
+            allowed_entry_types=allowed_entry_types(current_user),
         )
     except NoResultFound as e:
         raise HTTPException(status_code=404, detail="No animal found") from e

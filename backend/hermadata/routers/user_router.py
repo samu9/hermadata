@@ -109,6 +109,7 @@ def login(
         "is_superuser": user_details.is_superuser,
         "permissions": user_details.permissions,
         "city_codes": user_details.city_codes,
+        "entry_types": user_details.entry_types,
     }
 
 

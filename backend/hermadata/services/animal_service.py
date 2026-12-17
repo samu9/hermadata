@@ -162,8 +162,14 @@ class AnimalService:
     def delete_exit(self, animal_id: int, user_id: int | None = None):
         self.animal_repository.delete_exit(animal_id, user_id)
 
-    def days_report(self, query: AnimalDaysQuery):
-        animal_days = self.animal_repository.count_animal_days(query)
+    def days_report(
+        self,
+        query: AnimalDaysQuery,
+        allowed_entry_types: list[str] | None = None,
+    ):
+        animal_days = self.animal_repository.count_animal_days(
+            query, allowed_entry_types
+        )
         filename, report = (
             self.report_generator.generate_animal_days_count_report(
                 query, animal_days
@@ -176,9 +182,10 @@ class AnimalService:
         query: AnimalSearchModel,
         allowed_city_codes: list[str] | None = None,
         extra_fields: list[AnimalListReportExtraField] | None = None,
+        allowed_entry_types: list[str] | None = None,
     ):
         items = self.animal_repository.search_for_list_report(
-            query, allowed_city_codes
+            query, allowed_city_codes, allowed_entry_types
         )
         variables = ReportAnimalListVariables(
             items=[AnimalListReportRow(**i.model_dump()) for i in items],
@@ -188,8 +195,14 @@ class AnimalService:
         pdf = self.report_generator.build_animal_list_report(variables)
         return "elenco_animali.pdf", pdf
 
-    def entries_report(self, query: AnimalEntriesQuery):
-        entries = self.animal_repository.count_animal_entries(query)
+    def entries_report(
+        self,
+        query: AnimalEntriesQuery,
+        allowed_entry_types: list[str] | None = None,
+    ):
+        entries = self.animal_repository.count_animal_entries(
+            query, allowed_entry_types
+        )
 
         filename, report = (
             self.report_generator.generate_animal_entries_report(
@@ -199,8 +212,14 @@ class AnimalService:
 
         return filename, report
 
-    def exits_report(self, query: AnimalExitsQuery):
-        entries = self.animal_repository.count_animal_exits(query)
+    def exits_report(
+        self,
+        query: AnimalExitsQuery,
+        allowed_entry_types: list[str] | None = None,
+    ):
+        entries = self.animal_repository.count_animal_exits(
+            query, allowed_entry_types
+        )
 
         filename, report = self.report_generator.generate_animal_exits_report(
             query, entries
@@ -208,8 +227,14 @@ class AnimalService:
 
         return filename, report
 
-    def overview_report(self, query: AnimalOverviewQuery):
-        data = self.animal_repository.get_animal_overview(query)
+    def overview_report(
+        self,
+        query: AnimalOverviewQuery,
+        allowed_entry_types: list[str] | None = None,
+    ):
+        data = self.animal_repository.get_animal_overview(
+            query, allowed_entry_types
+        )
 
         return self.report_generator.generate_animal_overview_report(
             query, data
@@ -302,9 +327,7 @@ class AnimalService:
         """Undo a temporary adoption: add rientro entry for the animal."""
         self.animal_repository.undo_temporary_adoption(animal_id, user_id)
 
-    def generate_variation_report(
-        self, animal_id: int, animal_entry_id: int
-    ):
+    def generate_variation_report(self, animal_id: int, animal_entry_id: int):
         variables = self.animal_repository.get_variation_report_variables(
             animal_id=animal_id, animal_entry_id=animal_entry_id
         )
@@ -363,8 +386,7 @@ class AnimalService:
             self.generate_adoption_report(
                 animal_id,
                 animal_entry_id,
-                temporary=entry_exit_type
-                == ExitType.temporary_adoption.value,
+                temporary=entry_exit_type == ExitType.temporary_adoption.value,
             )
         elif kind_code == DocKindCode.variazione.value:
             self.generate_variation_report(animal_id, animal_entry_id)

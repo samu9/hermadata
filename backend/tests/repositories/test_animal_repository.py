@@ -1337,6 +1337,149 @@ def test_search_rescue_province(
     assert {i.rescue_city_code for i in result.items} == {"A074", "A117"}
 
 
+@pytest.fixture
+def entry_type_animals(
+    empty_db,
+    db_session: Session,
+    make_animal,
+) -> dict[EntryType, int]:
+    """Two dogs from H501 in March 2019, one per entry type, both adopted
+    before the end of the month."""
+    rows = [
+        (EntryType.rescue, date(2019, 3, 5), date(2019, 3, 20)),
+        (EntryType.private_surrender, date(2019, 3, 10), date(2019, 3, 25)),
+    ]
+    ids = {}
+    for entry_type, entry_date, exit_date in rows:
+        animal_id = make_animal(
+            NewAnimalModel(
+                race_id="C",
+                rescue_city_code="H501",
+                entry_type=entry_type,
+                structure_id=1,
+            )
+        )
+        db_session.execute(
+            update(AnimalEntry)
+            .where(AnimalEntry.animal_id == animal_id)
+            .values(
+                entry_date=entry_date,
+                exit_date=exit_date,
+                exit_type=ExitType.adoption,
+            )
+        )
+        ids[entry_type] = animal_id
+    db_session.flush()
+    return ids
+
+
+ALLOWED_RESCUE = [EntryType.rescue.value]
+
+
+def test_search_allowed_entry_types(
+    entry_type_animals, animal_repository: SQLAnimalRepository
+):
+    query = AnimalSearchModel(present=True, not_present=True)
+
+    assert animal_repository.search(query).total == 2
+
+    result = animal_repository.search(
+        query, allowed_entry_types=ALLOWED_RESCUE
+    )
+    assert [i.id for i in result.items] == [
+        entry_type_animals[EntryType.rescue]
+    ]
+    assert (
+        len(
+            animal_repository.search_for_list_report(
+                query, allowed_entry_types=ALLOWED_RESCUE
+            )
+        )
+        == 1
+    )
+
+
+def test_get_allowed_entry_types(
+    entry_type_animals, animal_repository: SQLAnimalRepository
+):
+    from sqlalchemy.exc import NoResultFound
+
+    from hermadata.repositories.animal.models import AnimalQueryModel
+
+    rescue_id = entry_type_animals[EntryType.rescue]
+    surrender_id = entry_type_animals[EntryType.private_surrender]
+
+    animal_repository.get(
+        AnimalQueryModel(id=rescue_id), allowed_entry_types=ALLOWED_RESCUE
+    )
+    with pytest.raises(NoResultFound):
+        animal_repository.get(
+            AnimalQueryModel(id=surrender_id),
+            allowed_entry_types=ALLOWED_RESCUE,
+        )
+
+
+def test_get_stats_allowed_entry_types(
+    entry_type_animals, animal_repository: SQLAnimalRepository
+):
+    query = AnimalStatsQuery(
+        from_date=date(2019, 3, 1), to_date=date(2019, 3, 31)
+    )
+
+    result = animal_repository.get_stats(query)
+    assert (result.total_animals, result.adopted_animals) == (2, 2)
+
+    result = animal_repository.get_stats(
+        query, allowed_entry_types=ALLOWED_RESCUE
+    )
+    assert (
+        result.total_animals,
+        result.adopted_animals,
+        result.entered_animals,
+    ) == (1, 1, 1)
+
+
+def test_reports_allowed_entry_types(
+    entry_type_animals, animal_repository: SQLAnimalRepository
+):
+    from hermadata.repositories.animal.models import AnimalEntriesQuery
+
+    base = {
+        "race_ids": ["C"],
+        "from_date": date(2019, 3, 1),
+        "to_date": date(2019, 3, 31),
+        "city_code": "H501",
+    }
+
+    entries = AnimalEntriesQuery(**base)
+    assert animal_repository.count_animal_entries(entries).total == 2
+    result = animal_repository.count_animal_entries(entries, ALLOWED_RESCUE)
+    assert [i.entry_type for i in result.items] == [EntryType.rescue]
+
+    exits = AnimalExitsQuery(**base)
+    assert animal_repository.count_animal_exits(exits).total == 2
+    assert (
+        animal_repository.count_animal_exits(exits, ALLOWED_RESCUE).total == 1
+    )
+
+    days = AnimalDaysQuery(**base)
+    assert len(animal_repository.count_animal_days(days).items) == 2
+    # rescued on the 5th, adopted on the 20th
+    result = animal_repository.count_animal_days(days, ALLOWED_RESCUE)
+    assert result.total_days == 15
+
+    overview = AnimalOverviewQuery(
+        race_ids=["C"],
+        from_date=date(2019, 3, 1),
+        to_date=date(2019, 3, 31),
+        entry_types=[EntryType.rescue, EntryType.private_surrender],
+        exit_types=[ExitType.adoption],
+    )
+    result = animal_repository.get_animal_overview(overview, ALLOWED_RESCUE)
+    assert {i.type for i in result.entries} == {EntryType.rescue}
+    assert len(result.exits) == 1
+
+
 def _make_completed_animal(
     animal_repository: SQLAnimalRepository,
     db_session: Session,
