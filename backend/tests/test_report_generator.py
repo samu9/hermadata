@@ -606,8 +606,14 @@ def test_animal_overview_report(report_generator: ReportGenerator):
     assert ws["C19"].border.left.style == "thin"
     assert ws["D17"].border.left.style is None
     assert ws["D19"].border.left.style is None
-    assert ws["A9"].fill.fgColor.rgb.endswith("F8CBAD")
-    assert ws["A17"].fill.fgColor.rgb.endswith("B4C6E7")
+    # App theme colors: teal entries, slate exits
+    assert ws["A9"].fill.fgColor.rgb.endswith("0D9488")
+    assert ws["A9"].font.color.rgb.endswith("FFFFFF")
+    assert ws["C9"].fill.fgColor.rgb.endswith("CCFBF1")
+    assert ws["A17"].fill.fgColor.rgb.endswith("475569")
+    assert ws["C17"].fill.fgColor.rgb.endswith("E2E8F0")
+    assert ws["A1"].font.color.rgb.endswith("115E59")
+    assert ws["C11"].font.name == "Calibri"
     assert wb["Cane"].page_setup.orientation == "landscape"
     assert wb["Cane"].print_title_rows == "$3:$4"
     # Columns wide enough for the longest word of the labels
