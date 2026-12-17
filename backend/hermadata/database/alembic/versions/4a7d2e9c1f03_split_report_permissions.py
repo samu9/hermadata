@@ -6,6 +6,9 @@ days, entries and exits reports get their own permission. Every role
 that had DS gets the new permissions, and per-user DS overrides are
 copied onto them, so nobody gains or loses access.
 
+Permissions live in the JWT, so every user's token_version is bumped:
+this logs everyone out, and the next login carries the new codes.
+
 Revision ID: 4a7d2e9c1f03
 Revises: 3f5c8d0a2b71
 Create Date: 2026-12-17 10:00:00.000000
@@ -77,6 +80,10 @@ def upgrade() -> None:
             ),
             {"code": code, "old": OLD_CODE},
         )
+
+    # Permissions are stored in the JWT: invalidate every session so
+    # users log in again and get the new permissions in their token
+    conn.execute(sa.text("UPDATE users SET token_version = token_version + 1"))
 
 
 def downgrade() -> None:
