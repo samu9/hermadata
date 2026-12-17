@@ -13,6 +13,8 @@ class Permission(str, Enum):
     BROWSE_NOT_PRESENT_ANIMALS = "BNA"
     BROWSE_ADOPTERS = "BAD"
     BROWSE_VETS = "BAV"
+    EDIT_VET = "EV"
+    UPLOAD_VET_DOCUMENT = "UVD"
     DOWNLOAD_DOCUMENT = "DD"
     DOWNLOAD_SUMMARY = "DS"
     SET_DOCUMENT_PERMISSION = "SDP"
@@ -21,6 +23,11 @@ class Permission(str, Enum):
     ADD_ANIMAL_EVENT = "AAE"
     BROWSE_ANIMAL_EVENTS = "BAE"
     UPLOAD_ANIMAL_IMAGE = "UAI"
+
+
+class VetDocumentKind(str, Enum):
+    invoice = "F"
+    other = "A"
 
 
 class StorageType(Enum):
