@@ -1,9 +1,10 @@
 # Docker deployment
 
-The backend runs as a Docker image (`ghcr.io/samu9/hermadata-backend`) started
-with docker compose on the droplet. Each stage (`test`, `prod`) is a GitHub
-environment, a directory on the droplet, a localhost port and an nginx vhost.
-The frontend is still a static build that nginx serves.
+The backend runs as a Docker image (`ghcr.io/samu9/hermadata-backend`, public)
+started with docker compose on the droplet. Each stage (`test`, `prod`) is a
+GitHub environment, a directory on the droplet, a localhost port, an nginx
+vhost, a database and a pair of S3 buckets. The frontend is a static build
+that nginx serves.
 
 | Piece | Where |
 | --- | --- |
@@ -18,33 +19,50 @@ The frontend is still a static build that nginx serves.
 On every backend deploy the workflow does:
 
 1. build the image and push `:<sha>` and `:<stage>` to GHCR
-2. copy `compose.yml` and write `.env`
-3. `docker compose pull`
-4. `docker compose run --rm backend alembic upgrade head`
-5. `docker compose up -d --wait` (waits for the healthcheck)
-6. prune hermadata images no longer used by any container
+2. copy `compose.yml` and `deploy.sh`, then run `deploy.sh`, which:
+   1. writes `.env`
+   2. `docker compose pull`
+   3. `docker compose run --rm -T backend alembic upgrade head`
+   4. `docker compose up -d --wait` (waits for the healthcheck)
+   5. prunes hermadata images no longer used by any container
 
 The container listens on `127.0.0.1:$BACKEND_PORT` only, restarts on its own
 (also after a reboot, since `docker.service` is enabled), is capped at
 `MEM_LIMIT` (default 384m) and keeps at most 5 × 10 MB of logs.
 
+Deploy to `test` first, check it there, then deploy the same commit to
+`prod`:
+
+```bash
+gh workflow run deploy-docker.yml -f stage=test -f component=both
+gh workflow run deploy-docker.yml -f stage=prod -f component=both
+```
+
 ## Stages
 
-| Stage | Domain | `DEPLOY_DIR` | `BACKEND_PORT` | `WWW_DIR` | `AWS_PROFILE` |
-| --- | --- | --- | --- | --- | --- |
-| test | `test.data.rifugiohermada.it` | `/opt/hermadata-test` | `8889` | `/var/www/hermadata-test` | `hermadata-test` |
-| prod | `data.rifugiohermada.it` | `/opt/hermadata-prod` | `8890` | `/var/www/hermadata` | `hermadata` |
+| | test | prod |
+| --- | --- | --- |
+| URL | https://data-test.rifugiohermada.it | https://data.rifugiohermada.it |
+| `DEPLOY_DIR` | `/opt/hermadata-test` | `/opt/hermadata-prod` |
+| `BACKEND_PORT` | `8889` | `8890` |
+| `WWW_DIR` | `/var/www/hermadata-test` | `/var/www/hermadata` |
+| `MEM_LIMIT` | `256m` | `384m` (default) |
+| Database | `hermadata_test` (user `hermadata_test`) | `hermadata` (user `hermadata`) |
+| S3 buckets | `hermadata-documents-test`, `hermadata-images-test` | `hermadata-documents`, `hermadata-images` |
+| `AWS_PROFILE` / IAM user | `hermadata-test` | `hermadata` |
 
-Prod still runs on pm2 from `/opt/hermadata` (deployed by `deploy.yml`)
-until it is moved over, see [Moving prod to Docker](#moving-prod-to-docker).
+All buckets are in eu-central-1. Each IAM user can only reach its own stage's
+buckets (list + get/put/delete objects). Local development uses a third pair,
+`hermadata-documents-dev` / `hermadata-images-dev`, with the IAM user
+`hermadata-dev-local` (policy `hermdata-dev`).
 
-## One-time setup of a stage
+## Setting up a stage
 
-The steps below are for `test`; prod uses the values in the table above.
+How `test` was set up; repeat with new names for another stage.
 
 ### 1. DNS
 
-Add an A record `test.data` → `46.101.131.74` in the Aruba DNS panel of
+An A record `data-test` → `46.101.131.74` in the Aruba DNS panel of
 `rifugiohermada.it`.
 
 ### 2. Database
@@ -52,20 +70,90 @@ Add an A record `test.data` → `46.101.131.74` in the Aruba DNS panel of
 On the DigitalOcean managed MySQL cluster (Databases → the cluster → Users &
 Databases) create the database `hermadata_test` and the user
 `hermadata_test`. DigitalOcean users can reach every database by default, so
-as `doadmin` limit it to its own:
+log in as `doadmin` from the droplet:
+
+```bash
+mysql -h <cluster host> -P 25060 -u doadmin -p --ssl-mode=REQUIRED
+```
+
+and limit it to its own database:
 
 ```sql
 REVOKE ALL PRIVILEGES, GRANT OPTION FROM 'hermadata_test'@'%';
 GRANT ALL PRIVILEGES ON hermadata_test.* TO 'hermadata_test'@'%';
 ```
 
-### 3. S3
+Check: logged in as `hermadata_test`, `USE hermadata;` must fail with
+`Access denied`.
 
-Create the buckets `hermadata-test-documents` and `hermadata-test-images`
-(eu-central-1) and an IAM user that can only access those two. Add its keys
-to `~/.aws/credentials` on the droplet as profile `[hermadata-test]`, and
-`region = eu-central-1` under `[profile hermadata-test]` in `~/.aws/config`.
-The test stage must never get the prod keys.
+### 3. S3 buckets and keys
+
+With an AWS profile that can manage S3 and IAM (`aws login --profile <name>`
+gives temporary credentials for your console user):
+
+```bash
+P="--profile <admin profile>"
+for b in hermadata-documents-test hermadata-images-test; do
+  aws s3api create-bucket $P --bucket $b --region eu-central-1 \
+    --create-bucket-configuration LocationConstraint=eu-central-1 \
+    --object-ownership BucketOwnerEnforced
+  aws s3api put-public-access-block $P --bucket $b --public-access-block-configuration \
+    BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+  aws s3api put-bucket-encryption $P --bucket $b --server-side-encryption-configuration \
+    '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+done
+aws iam create-user $P --user-name hermadata-test
+aws iam create-policy $P --policy-name hermadata-test --policy-document file://policy.json
+aws iam attach-user-policy $P --user-name hermadata-test \
+  --policy-arn arn:aws:iam::<account id>:policy/hermadata-test
+```
+
+`policy.json`: exactly the S3 calls the backend makes.
+
+```json
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Sid": "ListTestBuckets",
+            "Effect": "Allow",
+            "Action": ["s3:ListBucket"],
+            "Resource": [
+                "arn:aws:s3:::hermadata-documents-test",
+                "arn:aws:s3:::hermadata-images-test"
+            ]
+        },
+        {
+            "Sid": "RWObjectsInTestBuckets",
+            "Effect": "Allow",
+            "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+            "Resource": [
+                "arn:aws:s3:::hermadata-documents-test/*",
+                "arn:aws:s3:::hermadata-images-test/*"
+            ]
+        }
+    ]
+}
+```
+
+The frontend opens documents through presigned URLs with `window.open` and
+images go through the backend, so the buckets need no CORS rules.
+
+Then create an access key for the user (`aws iam create-access-key`) and add
+it to `~/.aws` on the droplet; both files `chmod 600`:
+
+```ini
+# ~/.aws/credentials
+[hermadata-test]
+aws_access_key_id = ...
+aws_secret_access_key = ...
+
+# ~/.aws/config
+[profile hermadata-test]
+region = eu-central-1
+```
+
+The containers mount the whole `~/.aws`; only `AWS_PROFILE` picks the key.
 
 ### 4. Directories and settings on the droplet
 
@@ -75,14 +163,15 @@ sudo chown cs:cs /opt/hermadata-test /var/www/hermadata-test
 ```
 
 Create `/opt/hermadata-test/app.env` (`chmod 600`). Generate the auth secret
-with `openssl rand -hex 32`, and never reuse the prod one:
+with `openssl rand -hex 32` and never reuse another stage's: a token signed
+with it would be valid there too.
 
 ```ini
 STAGE=test
 DB__URL=mysql+pymysql://hermadata_test:<password>@<cluster host>:25060/hermadata_test
 STORAGE__SELECTED=s3
-STORAGE__S3__BUCKET=hermadata-test-documents
-STORAGE__S3__IMAGES_BUCKET=hermadata-test-images
+STORAGE__S3__BUCKET=hermadata-documents-test
+STORAGE__S3__IMAGES_BUCKET=hermadata-images-test
 APP__PREFERRED_PROVINCES=["PT"]
 AUTH__SECRET=<openssl rand -hex 32>
 AUTH__ACCESS_TOKEN_EXPIRE_MINUTES=7200
@@ -91,61 +180,59 @@ AUTH__ACCESS_TOKEN_EXPIRE_MINUTES=7200
 ### 5. nginx and TLS
 
 ```bash
-sed -e 's/{{SERVER_NAME}}/test.data.rifugiohermada.it/g' \
+sed -e 's/{{SERVER_NAME}}/data-test.rifugiohermada.it/g' \
     -e 's#{{WWW_DIR}}#/var/www/hermadata-test#g' \
     -e 's/{{BACKEND_PORT}}/8889/g' \
-    deploy/nginx/hermadata.conf.template > test.data.rifugiohermada.it
+    deploy/nginx/hermadata.conf.template > data-test.rifugiohermada.it
 # copy it to the droplet, then there:
-sudo mv test.data.rifugiohermada.it /etc/nginx/sites-available/
-sudo ln -s /etc/nginx/sites-available/test.data.rifugiohermada.it /etc/nginx/sites-enabled/
+sudo mv data-test.rifugiohermada.it /etc/nginx/sites-available/
+sudo ln -s /etc/nginx/sites-available/data-test.rifugiohermada.it /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx -d test.data.rifugiohermada.it
+sudo certbot --nginx -d data-test.rifugiohermada.it   # choose the HTTP → HTTPS redirect
 ```
+
+If certbot fails with NXDOMAIN, the DNS record has not propagated yet: wait
+and retry.
 
 ### 6. GitHub environment
 
-Settings → Environments → New environment `test`, with these **variables**:
+```bash
+gh api -X PUT repos/samu9/hermadata/environments/test
+for kv in DEPLOY_DIR=/opt/hermadata-test BACKEND_PORT=8889 \
+          AWS_PROFILE=hermadata-test WWW_DIR=/var/www/hermadata-test \
+          MEM_LIMIT=256m BACKEND_URL=https://data-test.rifugiohermada.it/api; do
+  gh variable set "${kv%%=*}" --env test --body "${kv#*=}"
+done
+```
 
-| Variable | test |
-| --- | --- |
-| `DEPLOY_DIR` | `/opt/hermadata-test` |
-| `BACKEND_PORT` | `8889` |
-| `AWS_PROFILE` | `hermadata-test` |
-| `WWW_DIR` | `/var/www/hermadata-test` |
-| `BACKEND_URL` | `https://test.data.rifugiohermada.it/api` |
-| `MEM_LIMIT` (optional) | `384m` |
+The SSH secrets (`SSH_PRIVATE_KEY`, `REMOTE_HOST`, `REMOTE_USER`) are
+repository-level. Optionally add a required reviewer to `prod` (Settings →
+Environments → prod), so a prod deploy needs an explicit approval.
 
-The SSH secrets (`SSH_PRIVATE_KEY`, `REMOTE_HOST`, `REMOTE_USER`) are the
-repository-level ones already used by `deploy.yml`.
+### 7. First deploy and data
 
-For `prod`, also add a required reviewer under the environment's protection
-rules, so a prod deploy needs an explicit approval.
+```bash
+gh workflow run deploy-docker.yml -f stage=test -f component=both
+```
 
-### 7. First deploy
+The migrations create the schema (and the comuni, provinces and structures).
+Then load the reference data and create the first super user. From your
+machine, in the repository root:
 
-Actions → **Deploy (Docker)** → stage `test`, component `both`.
+```bash
+ssh cs@46.101.131.74 'cd /opt/hermadata-test && docker compose run --rm -T backend sync-initial-data'
+ssh cs@46.101.131.74 'cd /opt/hermadata-test && docker compose run --rm -T backend python -' \
+  < backend/create_test_user.py
+```
 
-The first run creates the `hermadata-backend` package on GHCR as **private**,
-so the pull on the droplet fails. Make it public once (github.com/samu9 →
-Packages → hermadata-backend → Package settings → Change visibility →
-Public; the repository is public anyway), then re-run the failed jobs.
+`create_test_user.py` creates `admin@hermadata.com` with a random password and
+prints it; pass `--email` / `--password` after `python -` to choose them.
+Change the password after the first login.
 
-Then fill the database, either:
-
-- **empty:** the deploy already ran the migrations; seed the reference data
-  and create a superuser (`admin@hermadata.com` / `admin123`, change the
-  password right away):
-
-  ```bash
-  cd /opt/hermadata-test
-  docker compose run --rm backend sync-initial-data
-  docker compose run --rm -T backend python - < create_test_user.py  # copy it from backend/
-  ```
-
-- **copy of prod:** restore a prod dump into `hermadata_test` and anonymise
-  the adopters' personal data before anyone uses it. Documents and images
-  point to prod S3 keys: copy them with `aws s3 sync` into the test buckets
-  or accept that old files are missing.
+To test with realistic data instead, restore a prod dump into
+`hermadata_test` and anonymise the adopters' personal data first. The
+documents and images would point to keys in the prod buckets: copy them into
+the test buckets with `aws s3 sync`, or accept that they are missing.
 
 ## Day to day
 
@@ -155,70 +242,25 @@ Run these from the stage's `DEPLOY_DIR`:
 docker compose ps                       # status and health
 docker compose logs -f --tail 100       # logs
 docker compose restart                  # restart
-docker compose run --rm backend alembic current
-docker compose run --rm backend sync-initial-data
+docker compose run --rm -T backend alembic current
+docker compose run --rm -T backend sync-initial-data
 ```
 
 **Rollback:** re-run the workflow from the older commit (Actions → Deploy
-(Docker) → "Use workflow from" a tag such as `test-be-20261216-101500`). It
+(Docker) → "Use workflow from" a tag such as `prod-be-20261216-101500`). It
 does not roll back migrations. To only switch the running image, set
 `IMAGE_TAG=<old sha>` in `.env` and run `docker compose up -d`.
 
-## Moving prod to Docker
+## Prod migration from pm2 (done 2026-12-16)
 
-The container starts on port 8890 while pm2 keeps serving 8888. Traffic only
-moves when nginx is switched, so there is no downtime, and switching nginx
-back is the rollback.
+Prod ran on pm2 from `/opt/hermadata` (deployed by `deploy.yml`). It was
+moved without downtime: the container started on 8890 next to pm2 on 8888,
+was checked, then the nginx upstream was switched to 8890 and pm2 stopped.
 
-1. **Directory and settings** on the droplet:
+Left to do once prod has been stable for a while:
 
-   ```bash
-   sudo mkdir /opt/hermadata-prod && sudo chown cs:cs /opt/hermadata-prod
-   cp /opt/hermadata/.env /opt/hermadata-prod/app.env
-   sed -i 's/^STAGE=.*/STAGE=prod/' /opt/hermadata-prod/app.env
-   chmod 600 /opt/hermadata-prod/app.env
-   ```
-
-2. **GitHub environment `prod`** with the variables from the stages table
-   (`BACKEND_PORT=8890`, `AWS_PROFILE=hermadata`,
-   `BACKEND_URL=https://data.rifugiohermada.it/api`), plus a required
-   reviewer.
-
-3. **Deploy the backend only:** Deploy (Docker), stage `prod`, component
-   `backend`. The first run fails at `docker compose pull` while the GHCR
-   package is private: make it public and re-run the failed job. pm2 keeps
-   serving throughout.
-
-4. **Check the container** before it gets traffic:
-
-   ```bash
-   cd /opt/hermadata-prod && docker compose ps        # healthy
-   curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8890/openapi.json
-   docker compose logs --tail 50
-   ```
-
-5. **Switch nginx** to the container:
-
-   ```bash
-   sudo sed -i -E 's#http://(localhost|127\.0\.0\.1):8888#http://127.0.0.1:8890#' \
-       /etc/nginx/sites-enabled/data.rifugiohermada.it
-   sudo nginx -t && sudo systemctl reload nginx
-   ```
-
-6. **Stop pm2** and test the site (log in, open an animal, generate a PDF,
-   open a document):
-
-   ```bash
-   pm2 stop hermadata-backend && pm2 save
-   ```
-
-   Rollback: `pm2 start hermadata-backend`, put `localhost:8888` back in the
-   vhost and reload nginx.
-
-7. **Deploy the frontend:** Deploy (Docker), stage `prod`, component
-   `frontend`.
-
-8. **Clean up** after a few quiet days: `pm2 delete hermadata-backend &&
-   pm2 save`, delete `deploy.yml` and `ecosystem.config.js` from the repo
-   (a deploy.yml run would bring the old pm2 app back), and archive
-   `/opt/hermadata`.
+- `pm2 delete hermadata-backend && pm2 save` on the droplet, and archive
+  `/opt/hermadata`
+- delete `.github/workflows/deploy.yml` and `ecosystem.config.js`. Until then
+  **do not run the "Deploy" workflow**: it would reinstall and restart the
+  pm2 app.
