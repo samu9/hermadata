@@ -130,6 +130,27 @@ describe('SideMenu', () => {
     })
   })
 
+  it.each([
+    Permission.DOWNLOAD_DAYS_REPORT,
+    Permission.DOWNLOAD_ENTRIES_REPORT,
+    Permission.DOWNLOAD_EXITS_REPORT,
+  ])('shows "Estrazioni" for users with only the %s report permission', async (permission) => {
+    setupAuthenticatedUser(false, [permission])
+    renderWithProviders(<SideMenu />)
+    await waitFor(() => {
+      expect(screen.getByText('Estrazioni')).toBeInTheDocument()
+    })
+  })
+
+  it('hides "Estrazioni" for users without any report permission', async () => {
+    setupAuthenticatedUser(false, [Permission.BROWSE_VETS])
+    renderWithProviders(<SideMenu />)
+    await waitFor(() => {
+      expect(screen.getByText('Veterinari')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Estrazioni')).not.toBeInTheDocument()
+  })
+
   it('shows "Estrazioni" for users with DOWNLOAD_SUMMARY permission', async () => {
     setupAuthenticatedUser(false, [Permission.DOWNLOAD_SUMMARY])
     renderWithProviders(<SideMenu />)

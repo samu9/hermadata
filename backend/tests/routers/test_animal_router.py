@@ -810,7 +810,7 @@ def test_animal_overview_report_restricted_city(app: TestClient, empty_db):
         email="test@test.it",
         is_active=True,
         is_superuser=False,
-        permissions=[],
+        permissions=["DS"],
         city_codes=["H501"],
     )
     params = {
@@ -828,6 +828,58 @@ def test_animal_overview_report_restricted_city(app: TestClient, empty_db):
     # Without a comune filter the user's comuni are used
     result = app.get("/animal/overview/report", params=params)
     assert result.status_code == 200
+
+
+REPORT_REQUESTS = {
+    "DDR": (
+        "/animal/days/report",
+        {"city_code": "H501"},
+    ),
+    "DER": (
+        "/animal/entries/report",
+        {"city_code": "H501", "entry_types": ["R"]},
+    ),
+    "DXR": (
+        "/animal/exits/report",
+        {"city_code": "H501", "exit_types": ["A"]},
+    ),
+    "DS": (
+        "/animal/overview/report",
+        {"entry_types": ["R"]},
+    ),
+}
+
+
+@pytest.mark.parametrize("permission", list(REPORT_REQUESTS))
+def test_report_requires_its_own_permission(
+    app: TestClient, empty_db, permission: str
+):
+    from hermadata.initializations import get_current_user
+    from hermadata.services.user_service import TokenData
+
+    def as_user(permissions: list[str]):
+        app.app.dependency_overrides[get_current_user] = lambda: TokenData(
+            user_id=1,
+            email="test@test.it",
+            is_active=True,
+            is_superuser=False,
+            permissions=permissions,
+        )
+
+    url, extra = REPORT_REQUESTS[permission]
+    params = {
+        "race_ids": ["C"],
+        "from_date": "2024-01-01",
+        "to_date": "2024-12-31",
+        **extra,
+    }
+
+    # Every other report permission is not enough
+    as_user([p for p in REPORT_REQUESTS if p != permission])
+    assert app.get(url, params=params).status_code == 403
+
+    as_user([permission])
+    assert app.get(url, params=params).status_code == 200
 
 
 def test_move_to_shelter(
