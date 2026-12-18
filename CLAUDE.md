@@ -16,7 +16,7 @@ Animal shelter management system built for Rifugio Hermada. Tracks animals from 
 
 ```bash
 uv sync --group dev
-uv run uvicorn hermadata.main:app --reload    # dev server; must run from backend/ (main.py opens hermadata/log-configs.json relatively)
+uv run uvicorn hermadata.main:app --reload    # dev server; log setup from hermadata/log-configs.json or $LOG_CONFIG, app.log in the cwd
 uv run ruff check . && uv run ruff format .   # line-length 79, rules E,C,I,B
 uv run alembic upgrade head                   # needs ENV_PATH pointing to an env file
 uv run alembic revision --autogenerate -m "..."
@@ -99,13 +99,16 @@ The API base URL comes from `VITE_API_BASE_URL`. Tests live in `src/test/` (`uni
 
 ## Deployment
 
-Everything runs on one DigitalOcean droplet: nginx in front, MySQL on a DigitalOcean managed cluster, documents and images on S3. There are two deploy paths:
+Everything runs on one DigitalOcean droplet: nginx in front, MySQL on a DigitalOcean managed cluster, documents and images on S3. Both stages run as Docker containers deployed by `.github/workflows/deploy-docker.yml` (manual: `stage` test/prod × `component` both/backend/frontend):
 
-- **Docker (`.github/workflows/deploy-docker.yml`):** the target setup, used by the `test` stage. It builds `backend/Dockerfile`, pushes it to `ghcr.io/samu9/hermadata-backend`, then runs migrations and `docker compose up` (`deploy/compose.yml`) in the stage's directory on the droplet. Each stage is a GitHub environment with its own vars. Setup, rollback and how to move prod over are in `docs/DOCKER_DEPLOY.md`.
-- **pm2 (`.github/workflows/deploy.yml`):** the legacy path, still used by prod until prod moves to Docker. Described below.
+| Stage | URL | Droplet dir | Port | Database | S3 buckets |
+| --- | --- | --- | --- | --- | --- |
+| test | https://data-test.rifugiohermada.it | `/opt/hermadata-test` | 127.0.0.1:8889 | `hermadata_test` | `hermadata-{documents,images}-test` |
+| prod | https://data.rifugiohermada.it | `/opt/hermadata-prod` | 127.0.0.1:8890 | `hermadata` | `hermadata-{documents,images}` |
 
-`deploy.yml` is a manual `workflow_dispatch` (component: both/backend/frontend, plus an optional stage used in the release tag). It works as follows:
+- **Backend:** builds `backend/Dockerfile`, pushes it to `ghcr.io/samu9/hermadata-backend`, then `deploy/deploy.sh` runs the migrations and `docker compose up` (`deploy/compose.yml`) in the stage's directory. The app settings are the hand-written `app.env` there.
+- **Frontend:** `npm ci && npm run build` with the stage's `BACKEND_URL`, unpacked into the stage's `WWW_DIR`.
+- Each stage is a GitHub environment holding its vars. Deploy to `test` first, then `prod`. After a deploy the workflow tags the commit `<stage>-be-<timestamp>` / `<stage>-fe-<timestamp>`.
+- Setup of a stage, the first superuser (`backend/create_test_user.py`), day-to-day commands and rollback are in `docs/DOCKER_DEPLOY.md`.
 
-- **Backend:** runs `uv build` and copies the sdist and `alembic.ini` over SSH to `/opt/hermadata`. There it runs `pip install`, then `alembic upgrade head` with `ENV_PATH=.env`, then `pm2 restart hermadata-backend` (see `ecosystem.config.js`, uvicorn on `127.0.0.1:8888`).
-- **Frontend:** runs `npm ci && npm run build`, packs `frontend/dist` into a tarball and extracts it into `/var/www/hermadata` on the server.
-- After a successful deploy, the workflow tags the commit, using the stage input in the tag name if one was given.
+Prod moved from pm2 to Docker on 2026-12-16. The legacy `.github/workflows/deploy.yml` and `ecosystem.config.js` are still in the repo until clean-up: **never run the "Deploy" workflow**, it would reinstall and restart the old pm2 app.
