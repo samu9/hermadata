@@ -463,7 +463,7 @@ const AnimalRecord = (props: Props) => {
                 role="menuitem"
                 to={tabItem.path}
                 className={classNames(
-                    "flex items-center whitespace-nowrap px-4 py-3 font-medium transition-all duration-200 border-b-2 outline-none focus:outline-none",
+                    "flex items-center whitespace-nowrap px-4 py-3 lg:justify-center lg:px-1 lg:text-sm 2xl:px-4 2xl:text-base font-medium transition-all duration-200 border-b-2 outline-none focus:outline-none",
                     {
                         "border-primary-600 text-primary-700":
                             activeIndex === i,
@@ -474,7 +474,9 @@ const AnimalRecord = (props: Props) => {
                     }
                 )}
             >
-                <span className="mr-2">{item.icon}</span>
+                <span className="mr-2 lg:hidden xl:inline">
+                    {item.icon}
+                </span>
                 <span>{item.label}</span>
             </NavLink>
         ),
@@ -505,10 +507,10 @@ const AnimalRecord = (props: Props) => {
                     },
                     menu: {
                         className:
-                            "bg-transparent border-none flex flex-nowrap overflow-x-auto lg:flex-wrap lg:overflow-x-visible",
+                            "bg-transparent border-none flex flex-nowrap overflow-x-auto lg:overflow-visible",
                     },
                     menuitem: {
-                        className: "bg-transparent border-none mr-2 shrink-0",
+                        className: "bg-transparent border-none mr-2 shrink-0 lg:mr-0 lg:grow",
                     },
                     action: { className: "hidden" }, // Hide default action since we use template
                 }}
