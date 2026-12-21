@@ -78,8 +78,14 @@ import {
 import ApiEndpoints from "./apiEndpoints"
 import {
     NewVet,
+    NewVetDocument,
     PaginatedVetSearchResult,
     Vet,
+    VetDocument,
+    vetDocumentSchema,
+    VetProfile,
+    vetProfileSchema,
+    vetSchema,
     VetSearch,
 } from "../models/vet.schema"
 import {
@@ -92,6 +98,12 @@ import { PaginationQuery } from "../models/pagination.schema"
 import { Structure } from "../models/structure.schema"
 import { NewTherapy, Therapy, TherapyReminder } from "../models/therapy.schema"
 import { ExitTypeOption } from "../utils/exitTypes"
+
+import {
+    healthActivitySchema,
+    HealthActivityFilters,
+    HealthActivityWrite,
+} from "../models/healthActivity.schema"
 
 const DEFAULT_ERROR_MESSAGE = "Qualcosa è andato storto, riprova più tardi"
 
@@ -774,7 +786,48 @@ class ApiService {
     async newVet(data: NewVet): Promise<Vet> {
         const result = await this.post<Vet>(ApiEndpoints.vet.create, data)
 
-        return result
+        return vetSchema.parse(result)
+    }
+
+    async getVet(id: number): Promise<Vet> {
+        const result = await this.get<Vet>(ApiEndpoints.vet.getById(id))
+        return vetSchema.parse(result)
+    }
+
+    async updateVet(id: number, data: NewVet): Promise<Vet> {
+        const result = await this.put<Vet>(ApiEndpoints.vet.update(id), data)
+        return vetSchema.parse(result)
+    }
+
+    async getVetProfile(id: number): Promise<VetProfile> {
+        const result = await this.get<VetProfile>(
+            ApiEndpoints.vet.profile(id),
+        )
+        return vetProfileSchema.parse(result)
+    }
+
+    async getVetDocuments(id: number): Promise<VetDocument[]> {
+        const result = await this.get<VetDocument[]>(
+            ApiEndpoints.vet.documents(id),
+        )
+        return z.array(vetDocumentSchema).parse(result)
+    }
+
+    async newVetDocument(
+        id: number,
+        data: NewVetDocument,
+    ): Promise<VetDocument> {
+        const result = await this.post<VetDocument>(
+            ApiEndpoints.vet.documents(id),
+            data,
+        )
+        return vetDocumentSchema.parse(result)
+    }
+
+    async deleteVetDocument(id: number, vetDocumentId: number): Promise<void> {
+        await this.inst.delete(
+            ApiEndpoints.vet.deleteDocument(id, vetDocumentId),
+        )
     }
 
     // Authentication methods
@@ -933,6 +986,25 @@ class ApiService {
             { structure_id: structureId },
         )
         return response.data
+    }
+
+    async getHealthActivities(animalId: number, filters: HealthActivityFilters) {
+        const result = await this.get(ApiEndpoints.healthActivity.list(animalId), filters)
+        return z.array(healthActivitySchema).parse(result)
+    }
+
+    async createHealthActivity(animalId: number, data: HealthActivityWrite) {
+        const result = await this.post(ApiEndpoints.healthActivity.list(animalId), data)
+        return healthActivitySchema.parse(result)
+    }
+
+    async updateHealthActivity(animalId: number, activityId: number, data: HealthActivityWrite) {
+        const result = await this.put(ApiEndpoints.healthActivity.item(animalId, activityId), data)
+        return healthActivitySchema.parse(result)
+    }
+
+    deleteHealthActivity(animalId: number, activityId: number) {
+        return this.delete<void>(ApiEndpoints.healthActivity.item(animalId, activityId))
     }
 
     getTherapies(animalId: number): Promise<Therapy[]> {

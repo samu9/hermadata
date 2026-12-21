@@ -12,6 +12,8 @@ export enum Permission {
     BROWSE_NOT_PRESENT_ANIMALS = "BNA",
     BROWSE_ADOPTERS = "BAD",
     BROWSE_VETS = "BAV",
+    EDIT_VET = "EV",
+    UPLOAD_VET_DOCUMENT = "UVD",
     DOWNLOAD_DOCUMENT = "DD",
     DOWNLOAD_SUMMARY = "DS",
     DOWNLOAD_DAYS_REPORT = "DDR",
@@ -23,6 +25,10 @@ export enum Permission {
     ADD_ANIMAL_EVENT = "AAE",
     BROWSE_ANIMAL_EVENTS = "BAE",
     UPLOAD_ANIMAL_IMAGE = "UAI",
+    BROWSE_HEALTH_ACTIVITY = "BHA",
+    CREATE_HEALTH_ACTIVITY = "CHA",
+    EDIT_HEALTH_ACTIVITY = "EHA",
+    DELETE_HEALTH_ACTIVITY = "DHA",
 }
 
 // Each report of the "Estrazioni" page has its own permission

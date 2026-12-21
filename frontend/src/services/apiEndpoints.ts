@@ -14,6 +14,11 @@ const ApiEndpoints = {
         create: "/breed",
         getAll: "/breed",
     },
+    healthActivity: {
+        list: (animalId: number) => `/animal/${animalId}/health-activities`,
+        item: (animalId: number, activityId: number) =>
+            `/animal/${animalId}/health-activities/${activityId}`,
+    },
     animal: {
         getById: (code: string) => `/animal/${code}`,
         adopter: (id: string | number) => `/animal/${id}/adopter`,
@@ -111,6 +116,12 @@ const ApiEndpoints = {
     vet: {
         create: "/vet",
         search: "/vet/search",
+        getById: (id: number) => `/vet/${id}`,
+        update: (id: number) => `/vet/${id}`,
+        profile: (id: number) => `/vet/${id}/profile`,
+        documents: (id: number) => `/vet/${id}/documents`,
+        deleteDocument: (id: number, vetDocumentId: number) =>
+            `/vet/${id}/documents/${vetDocumentId}`,
     },
     structure: {
         getAll: "/structure",

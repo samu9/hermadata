@@ -28,6 +28,10 @@ import NotFoundPage from "../pages/NotFoundPage"
 import ProfilePage from "../pages/ProfilePage"
 import UserManagementPage from "../pages/UserManagementPage"
 import VetsPage from "../pages/VetsPage"
+import VetProfilePage from "../pages/VetProfilePage"
+import VetOverview from "../components/vet/profile/VetOverview"
+import VetDocs from "../components/vet/profile/VetDocs"
+import VetEdit from "../components/vet/profile/VetEdit"
 
 const routes: RouteObject[] = [
     // Public routes
@@ -117,7 +121,19 @@ const routes: RouteObject[] = [
             },
             {
                 path: "vets",
-                element: <VetsPage />,
+                element: <Outlet />,
+                children: [
+                    { index: true, element: <VetsPage /> },
+                    {
+                        path: ":id",
+                        element: <VetProfilePage />,
+                        children: [
+                            { index: true, element: <VetOverview /> },
+                            { path: "docs", element: <VetDocs /> },
+                            { path: "edit", element: <VetEdit /> },
+                        ],
+                    },
+                ],
             },
             {
                 path: "profile",

@@ -267,11 +267,45 @@ class Vet(Base):
     name: Mapped[str] = mapped_column(String(100), nullable=True)
     surname: Mapped[str] = mapped_column(String(100), nullable=True)
 
+    phone: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    city_code: Mapped[str | None] = mapped_column(
+        ForeignKey("comune.id"), nullable=True
+    )
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime(), server_default=func.now()
     )
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(), server_onupdate=func.now(), nullable=True
+    )
+
+
+class VetDocument(Base):
+    """A document uploaded on a vet's profile (invoice or other)."""
+
+    __tablename__ = "vet_document"
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    vet_id: Mapped[int] = mapped_column(ForeignKey("vet.id"))
+    document_id: Mapped[int] = mapped_column(ForeignKey("document.id"))
+    kind: Mapped[str] = mapped_column(String(1))
+    document_date: Mapped[date] = mapped_column(Date())
+    # Invoice only
+    amount: Mapped[float | None] = mapped_column(DECIMAL(15, 2), nullable=True)
+    causal: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    description: Mapped[str | None] = mapped_column(String(255), nullable=True)
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(), server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(), server_onupdate=func.now(), nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(), nullable=True
     )
 
 
@@ -686,7 +720,9 @@ class Therapy(Base):
     start_date: Mapped[date] = mapped_column(Date(), nullable=False)
     end_date: Mapped[date | None] = mapped_column(Date(), nullable=True)
     description: Mapped[str] = mapped_column(Text(), nullable=False)
-    reminder_value: Mapped[int | None] = mapped_column(Integer(), nullable=True)
+    reminder_value: Mapped[int | None] = mapped_column(
+        Integer(), nullable=True
+    )
     reminder_unit: Mapped[ReminderUnit | None] = mapped_column(
         String(10), nullable=True
     )
@@ -724,4 +760,22 @@ class Comune(Base):
     # Favourite comuni are listed first in every comune picker
     favourite: Mapped[bool] = mapped_column(
         server_default=expression.false(), default=False
+    )
+
+
+class AnimalHealthActivity(Base):
+    __tablename__ = "animal_health_activity"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    animal_id: Mapped[int] = mapped_column(ForeignKey("animal.id"), index=True)
+    activity_date: Mapped[date] = mapped_column(Date())
+    description: Mapped[str] = mapped_column(Text())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(), server_default=func.now()
+    )
+    updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(), onupdate=func.now(), nullable=True
+    )
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(), nullable=True
     )

@@ -135,7 +135,16 @@ describe('VetsPage', () => {
     })
   })
 
-  it('renders the "Nuovo veterinario" button', async () => {
+  it('hides the "Nuovo veterinario" button without the edit permission', async () => {
+    renderWithProviders(<VetsPage />)
+    await waitFor(() => {
+      expect(screen.getByRole('table')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Nuovo veterinario')).not.toBeInTheDocument()
+  })
+
+  it('renders the "Nuovo veterinario" button with the edit permission', async () => {
+    setupAuthenticatedUser(false, ['BAV', 'EV'])
     renderWithProviders(<VetsPage />)
     await waitFor(() => {
       expect(screen.getByText('Nuovo veterinario')).toBeInTheDocument()

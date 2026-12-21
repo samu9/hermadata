@@ -5,6 +5,7 @@ import { AdopterSearch } from "./models/adopter.schema"
 import { AnimalSearchQuery } from "./models/animal.schema"
 import { UserPermissionOverride } from "./models/permission.schema"
 import { NewTherapy } from "./models/therapy.schema"
+import { HealthActivityFilters, HealthActivityWrite } from "./models/healthActivity.schema"
 import { VetSearch } from "./models/vet.schema"
 
 export const useAnimalSearchQuery = (queryData: AnimalSearchQuery) =>
@@ -188,7 +189,27 @@ export const useAdopterQuery = (id: number | null | undefined) =>
 export const useVetSearchQuery = (queryData: VetSearch) =>
     useQuery(["vet-search", queryData], {
         queryFn: () => apiService.searchVet(queryData),
-        staleTime: Infinity,
+        keepPreviousData: true,
+        staleTime: 30_000,
+    })
+
+export const useVetQuery = (id: number) =>
+    useQuery(["vet", id], {
+        queryFn: () => apiService.getVet(id),
+        enabled: Number.isFinite(id),
+    })
+
+export const useVetProfileQuery = (id: number) =>
+    useQuery(["vet-profile", id], {
+        queryFn: () => apiService.getVetProfile(id),
+        enabled: Number.isFinite(id),
+        retry: false,
+    })
+
+export const useVetDocumentsQuery = (id: number) =>
+    useQuery(["vet-documents", id], {
+        queryFn: () => apiService.getVetDocuments(id),
+        enabled: Number.isFinite(id),
     })
 
 export const useRolesQuery = () =>
@@ -302,5 +323,31 @@ export const useSetUserPermissionsMutation = (userId: number) => {
                 queryClient.invalidateQueries("users")
             },
         },
+    )
+}
+
+export const useHealthActivitiesQuery = (
+    animalId: number, filters: HealthActivityFilters, enabled: boolean,
+) => useQuery(
+    ["health-activities", animalId, filters],
+    () => apiService.getHealthActivities(animalId, filters),
+    { enabled: enabled && animalId > 0 },
+)
+
+export const useSaveHealthActivityMutation = (animalId: number) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        ({ id, data }: { id?: number; data: HealthActivityWrite }) => id
+            ? apiService.updateHealthActivity(animalId, id, data)
+            : apiService.createHealthActivity(animalId, data),
+        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+    )
+}
+
+export const useDeleteHealthActivityMutation = (animalId: number) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        (id: number) => apiService.deleteHealthActivity(animalId, id),
+        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
     )
 }

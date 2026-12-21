@@ -22,6 +22,7 @@ from hermadata.database.models import (
     Animal,
     AnimalDocument,
     AnimalEntry,
+    AnimalHealthActivity,
     AnimalLog,
     Breed,
     Document,
@@ -29,8 +30,10 @@ from hermadata.database.models import (
     MedicalActivity,
     MedicalActivityRecord,
     Structure,
+    VetDocument,
 )
 from hermadata.reports.report_generator import ReportGenerator
+from hermadata.repositories.activity_repository import SQLActivityRepository
 from hermadata.repositories.adopter_repository import (
     AdopterModel,
     IDDocumentType,
@@ -47,13 +50,12 @@ from hermadata.repositories.breed_repository import SQLBreedRepository
 from hermadata.repositories.city_repository import SQLCityRepository
 from hermadata.repositories.document_repository import SQLDocumentRepository
 from hermadata.repositories.race_repository import SQLRaceRepository
+from hermadata.repositories.structure_repository import SQLStructureRepository
 from hermadata.repositories.user_repository import (
     CreateUserModel,
     SQLUserRepository,
 )
 from hermadata.repositories.vet_repository import SQLVetRepository, VetModel
-from hermadata.repositories.structure_repository import SQLStructureRepository
-from hermadata.repositories.activity_repository import SQLActivityRepository
 from hermadata.services.adopter_service import AdopterService
 from hermadata.services.animal_service import AnimalService
 from hermadata.services.user_service import RegisterUserModel, UserService
@@ -63,6 +65,7 @@ from tests.utils import random_chip_code
 TRUNCATE_QUERY = "TRUNCATE TABLE {}"
 
 TABLES = [
+    "animal_health_activity",
     "adoption",
     "animal_entry",
     "animal_log",
@@ -70,6 +73,7 @@ TABLES = [
     "document",
     "adopter",
     "vet_service_record",
+    "vet_document",
     "vet",
     "breed",
     "fur_color",
@@ -466,6 +470,7 @@ def app(db_session):
 
 @pytest.fixture(scope="function")
 def empty_db(db_session: Session):
+    db_session.execute(delete(AnimalHealthActivity))
     db_session.execute(delete(MedicalActivityRecord))
     db_session.execute(delete(MedicalActivity))
     db_session.execute(delete(Adoption))
@@ -474,6 +479,7 @@ def empty_db(db_session: Session):
     db_session.execute(delete(AnimalDocument))
     db_session.execute(delete(AnimalEntry))
     db_session.execute(delete(AnimalLog))
+    db_session.execute(delete(VetDocument))
     db_session.execute(delete(Document))
     db_session.execute(delete(Animal))
     db_session.execute(delete(Adopter))
