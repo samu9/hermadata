@@ -3,6 +3,7 @@ from io import BytesIO
 
 import pytest
 from openpyxl import load_workbook
+from pydantic import ValidationError
 
 from hermadata.constants import EntryType, ExitType, IDDocumentType
 from hermadata.reports.report_generator import (
@@ -23,14 +24,14 @@ from hermadata.repositories.animal.models import (
     AnimalDaysItem,
     AnimalDaysQuery,
     AnimalDaysResult,
-    AnimalEntriesItem,
     AnimalEntriesQuery,
-    AnimalExitsItem,
     AnimalExitsQuery,
     AnimalListReportExtraField,
+    AnimalMovementsItem,
     AnimalOverviewQuery,
     AnimalOverviewResult,
     AnimalPresenceItem,
+    AnimalReportMovement,
     AnimalReportResult,
 )
 from hermadata.settings import Settings
@@ -112,6 +113,93 @@ def test_animal_days_report(report_generator: ReportGenerator):
     ]
 
 
+def _movements_data() -> AnimalReportResult[AnimalMovementsItem]:
+    return AnimalReportResult[AnimalMovementsItem](
+        items=[
+            AnimalMovementsItem(
+                animal_race="Cane",
+                animal_name="Dino",
+                animal_chip_code="123.123.123.123.123",
+                animal_birth_date=date(2020, 1, 1),
+                animal_sex="M",
+                movements=[
+                    AnimalReportMovement(
+                        entry_date=date(2024, 1, 2),
+                        entry_type=EntryType.rescue,
+                        exit_date=date(2024, 2, 3),
+                        exit_type=ExitType.adoption,
+                        city="Montecatini Terme",
+                    ),
+                    AnimalReportMovement(
+                        entry_date=date(2024, 5, 6),
+                        entry_type=EntryType.confiscation,
+                        city="Pescia",
+                    ),
+                ],
+            ),
+            AnimalMovementsItem(
+                animal_race="Gatto",
+                animal_name="Micio",
+                movements=[
+                    AnimalReportMovement(
+                        entry_date=date(2024, 3, 1),
+                        entry_type=EntryType.rescue,
+                        exit_date=date(2024, 4, 1),
+                        exit_type=ExitType.adoption,
+                        city="Pescia",
+                    )
+                ],
+            ),
+        ],
+        total=2,
+    )
+
+
+def _check_movements_sheet(sheet, title: str):
+    rows = [[c.value for c in row] for row in sheet.iter_rows()]
+    assert rows[0][0] == title
+    assert rows[1] == [
+        "Tipo",
+        "Nome",
+        "Chip",
+        "Data nascita",
+        "Sesso",
+        "Comune",
+        "Data ingresso",
+        "Tipo ingresso",
+        "Data uscita",
+        "Tipo uscita",
+    ]
+    dino = rows[2]
+    assert dino[:3] == ["Cane", "Dino", "123.123.123.123.123"]
+    assert dino[3].date() == date(2020, 1, 1)
+    assert dino[4] == "M"
+    # one line per stay, aligned across the cells
+    assert dino[5] == "Montecatini Terme\nPescia"
+    assert dino[6] == "02/01/2024\n06/05/2024"
+    assert dino[7] == "Recupero\nSequestro"
+    assert dino[8] == "03/02/2024\n-"
+    assert dino[9] == "Adozione\n-"
+    assert rows[3][:2] == ["Gatto", "Micio"]
+    assert rows[3][6] == "01/03/2024"
+    assert rows[-1][0] == "Totale animali: 2"
+
+    # print-ready on landscape A4
+    assert sheet.page_setup.orientation == "landscape"
+    assert int(sheet.page_setup.paperSize) == int(sheet.PAPERSIZE_A4)
+    assert sheet.page_setup.fitToWidth == 1
+    assert sheet.page_setup.fitToHeight == 0
+    assert sheet.sheet_properties.pageSetUpPr.fitToPage
+    assert sheet.print_title_rows == "$1:$2"
+    assert sheet["H3"].alignment.wrap_text
+
+    # app theme colors: teal header, striped rows
+    assert sheet["A2"].fill.fgColor.rgb == "000D9488"
+    assert sheet["A2"].font.color.rgb == "00FFFFFF"
+    assert sheet["A3"].fill.fill_type is None
+    assert sheet["A4"].fill.fgColor.rgb == "00F0FDFA"
+
+
 def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
     query = AnimalEntriesQuery(
         race_ids=["C", "G"],
@@ -120,42 +208,15 @@ def test_animal_entries_report(empty_db, report_generator: ReportGenerator):
         entry_types=[EntryType.rescue],
         city_code="H501",
     )
-    data = AnimalReportResult[AnimalEntriesItem](
-        items=[
-            AnimalEntriesItem(
-                animal_race="Cane",
-                animal_name="Dino",
-                animal_chip_code="123.123.123.123.123",
-                animal_birth_date=date(2020, 1, 1),
-                animal_sex="M",
-                entry_city="Montecatini Terme",
-                entry_date=date(2024, 1, 2),
-                entry_type=EntryType.rescue,
-            )
-        ],
-        total=1,
-    )
     filename, report = report_generator.generate_animal_entries_report(
-        query, data, ReportFormat.excel
+        query, _movements_data(), ReportFormat.excel
     )
 
-    assert (
-        filename == f"ingressi_{query.from_date.strftime('%Y-%m-%d')}"
-        f"_{query.to_date.strftime('%Y-%m-%d')}.xlsx"
+    assert filename == "ingressi_2024-01-01_2024-12-31.xlsx"
+    _check_movements_sheet(
+        load_workbook(BytesIO(report)).active,
+        "Ingressi dal 01/01/2024 al 31/12/2024",
     )
-    file_ = BytesIO(report)
-    wb = load_workbook(file_)
-
-    sheet = wb[wb.sheetnames[0]]
-
-    rows = list(sheet.rows)
-    assert len(rows) == 2
-
-    assert rows[0][0].value == "Data ingresso"
-    assert rows[1][0].value.date() == date(2024, 1, 2)
-    assert rows[1][1].value == "Cane"
-    assert rows[1][2].value == "Dino"
-    assert rows[1][5].value == "M"
 
 
 def test_animal_exits_report(empty_db, report_generator: ReportGenerator):
@@ -166,33 +227,15 @@ def test_animal_exits_report(empty_db, report_generator: ReportGenerator):
         exit_types=[ExitType.adoption],
         city_code="H501",
     )
-    data = AnimalReportResult[AnimalExitsItem](
-        items=[
-            AnimalExitsItem(
-                animal_race="Cane",
-                animal_name="Dino",
-                animal_chip_code="123.123.123.123.123",
-                animal_birth_date=date(2020, 1, 1),
-                animal_sex="M",
-                exit_date=date(2024, 1, 2),
-                exit_type=ExitType.adoption,
-            )
-        ],
-        total=1,
-    )
     filename, report = report_generator.generate_animal_exits_report(
-        query, data, ReportFormat.excel
+        query, _movements_data(), ReportFormat.excel
     )
 
     assert filename == "uscite_2024-01-01_2024-12-31.xlsx"
-    sheet = load_workbook(BytesIO(report)).active
-    rows = list(sheet.rows)
-    assert len(rows) == 2
-    assert rows[0][0].value == "Data uscita"
-    assert rows[1][0].value.date() == date(2024, 1, 2)
-    assert rows[1][1].value == "Cane"
-    assert rows[1][2].value == "Dino"
-    assert rows[1][6].value == "Adozione"
+    _check_movements_sheet(
+        load_workbook(BytesIO(report)).active,
+        "Uscite dal 01/01/2024 al 31/12/2024",
+    )
 
 
 @pytest.mark.parametrize(
@@ -520,21 +563,61 @@ def test_animal_overview_report(report_generator: ReportGenerator):
     assert "B3:C3" in wb["Cane"].merged_cells
 
     summary = _rows(wb["Riepilogo"])
-    assert summary[1][:2] == ("Periodo", "dal 01/01/2024")
-    assert summary[2][:2] == ("Comuni", "Tutti")
-    assert summary[4][:2] == ("Tipi di ingresso", "Recupero, Sequestro")
-    assert summary[5][:2] == ("Tipi di uscita", "Adozione")
-    assert summary[6][:2] == ("Dividi per comune", "No")
-    # Distinct animals per comune and race
-    assert summary[8:] == [
-        ("Comune", "Tipo animale", "Entrate", None, "Uscite"),
-        (None, None, "Recupero", "Sequestro", "Adozione"),
-        ("MILANO", "Cane", 1, None, None),
-        ("MILANO", "Gatto", 1, None, 1),
-        ("ROMA", "Cane", 2, 1, 1),
-        ("ROMA", "Gatto", None, None, None),
-        ("Totale", None, 4, 1, 2),
+    assert [r[:2] for r in summary[:7]] == [
+        ("Riepilogo animali", None),
+        ("Periodo", "dal 01/01/2024"),
+        ("Comuni", "Tutti"),
+        ("Tipi di animale", "Cane, Gatto"),
+        ("Tipi di ingresso", "Recupero, Sequestro"),
+        ("Tipi di uscita", "Adozione"),
+        ("Dividi per comune", "No"),
     ]
+    # One table per section, stacked: distinct animals per comune and race
+    assert summary[7:] == [
+        (None, None, None, None),
+        ("Comune", "Tipo animale", "Entrate", None),
+        (None, None, "Recupero", "Sequestro"),
+        ("MILANO", "Cane", 1, None),
+        ("MILANO", "Gatto", 1, None),
+        ("ROMA", "Cane", 2, 1),
+        ("ROMA", "Gatto", None, None),
+        ("Totale", None, 4, 1),
+        (None, None, None, None),
+        ("Comune", "Tipo animale", "Uscite", None),
+        (None, None, "Adozione", None),
+        ("MILANO", "Cane", None, None),
+        ("MILANO", "Gatto", 1, None),
+        ("ROMA", "Cane", 1, None),
+        ("ROMA", "Gatto", None, None),
+        ("Totale", None, 2, None),
+    ]
+    # A single landscape page: filters span the table, labels wrap
+    ws = wb["Riepilogo"]
+    assert ws.page_setup.orientation == "landscape"
+    assert ws.page_setup.fitToWidth == 1
+    assert ws.page_setup.fitToHeight == 1
+    assert ws.sheet_properties.pageSetUpPr.fitToPage
+    assert not ws.row_breaks.brk
+    assert "B2:D2" in ws.merged_cells
+    assert "C9:D9" in ws.merged_cells
+    assert ws["C10"].alignment.wrap_text
+    # A grid on each table only: the exits one is a column narrower
+    assert ws["D11"].border.left.style == "thin"
+    assert ws["C19"].border.left.style == "thin"
+    assert ws["D17"].border.left.style is None
+    assert ws["D19"].border.left.style is None
+    # App theme colors: teal entries, slate exits
+    assert ws["A9"].fill.fgColor.rgb.endswith("0D9488")
+    assert ws["A9"].font.color.rgb.endswith("FFFFFF")
+    assert ws["C9"].fill.fgColor.rgb.endswith("CCFBF1")
+    assert ws["A17"].fill.fgColor.rgb.endswith("475569")
+    assert ws["C17"].fill.fgColor.rgb.endswith("E2E8F0")
+    assert ws["A1"].font.color.rgb.endswith("115E59")
+    assert ws["C11"].font.name == "Calibri"
+    assert wb["Cane"].page_setup.orientation == "landscape"
+    assert wb["Cane"].print_title_rows == "$3:$4"
+    # Columns wide enough for the longest word of the labels
+    assert ws.column_dimensions["C"].width >= len("Recupero") + 3
 
 
 def test_animal_overview_report_split_by_city_single_race(
@@ -581,15 +664,73 @@ def test_animal_overview_report_split_by_city_single_race(
     summary = _rows(wb["Riepilogo"])
     assert summary[1][:2] == ("Periodo", "fino al 31/12/2024")
     assert summary[2][:2] == ("Comuni", "MILANO, ROMA")
+    assert summary[3][:2] == ("Tipi di animale", "Cane")
+    assert summary[4][:2] == ("Tipi di uscita", "Adozione, Morte")
     assert summary[5][:2] == ("Dividi per comune", "Sì")
     # A single race: no race column; distinct animals
-    assert summary[7:] == [
+    assert summary[6:] == [
+        (None, None, None),
         ("Comune", "Uscite", None),
         (None, "Adozione", "Morte"),
         ("MILANO", 1, None),
         ("ROMA", 1, 1),
         ("Totale", 2, 1),
     ]
+
+
+def test_animal_overview_report_keeps_tables_whole(
+    report_generator: ReportGenerator,
+):
+    """With many comuni the exits table starts on a new page instead of
+    leaving its header at the bottom of the entries page."""
+    cities = {f"C{n:03}": f"Comune {n:02}" for n in range(20)}
+    query = AnimalOverviewQuery(
+        race_ids=["C", "G"],
+        from_date=date(2024, 1, 1),
+        entry_types=[EntryType.rescue],
+        exit_types=[ExitType.adoption],
+    )
+    data = AnimalOverviewResult(
+        entries=[_presence(1, "C000", "C", "R", date(2024, 1, 5))],
+        exits=[_presence(1, "C000", "C", "A", date(2024, 1, 9))],
+        cities=cities,
+        races={"C": "Cane", "G": "Gatto"},
+    )
+
+    _, report = report_generator.generate_animal_overview_report(query, data)
+
+    ws = load_workbook(BytesIO(report))["Riepilogo"]
+    # Filters (7) + blank + 2 header rows + 40 rows + Totale, then the
+    # blank row before the exits table
+    exits_blank_row = 7 + 1 + 2 + 40 + 1 + 1
+    assert ws.cell(exits_blank_row + 1, 3).value == "Uscite"
+    assert [b.id for b in ws.row_breaks.brk] == [exits_blank_row]
+    # Too tall to be shrunk on a single page
+    assert ws.page_setup.fitToHeight == 0
+
+
+def test_overview_query_drops_excluded_types():
+    """Left at clinic, LIV and custody are never in the report."""
+    query = AnimalOverviewQuery(
+        race_ids=["C"],
+        from_date=date(2024, 1, 1),
+        entry_types=[
+            EntryType.rescue,
+            EntryType.left_at_clinic,
+            EntryType.liv,
+        ],
+        exit_types=[ExitType.custody, ExitType.adoption],
+    )
+    assert query.entry_types == [EntryType.rescue]
+    assert query.exit_types == [ExitType.adoption]
+
+    with pytest.raises(ValidationError):
+        AnimalOverviewQuery(
+            race_ids=["C"],
+            from_date=date(2024, 1, 1),
+            entry_types=[EntryType.liv],
+            exit_types=[ExitType.custody],
+        )
 
 
 def test_overview_sheet_name():

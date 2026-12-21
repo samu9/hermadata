@@ -4,9 +4,11 @@ import { renderWithProviders, setupAuthenticatedUser, clearAuthState } from '../
 import DataExtractionsPage from '../../pages/DataExtractionsPage'
 import VetsPage from '../../pages/VetsPage'
 
+const ALL_REPORTS = ['DS', 'DDR', 'DER', 'DXR']
+
 describe('DataExtractionsPage', () => {
   beforeEach(() => {
-    setupAuthenticatedUser(false, ['DS'])
+    setupAuthenticatedUser(false, ALL_REPORTS)
     vi.spyOn(window, 'location', 'get').mockReturnValue({
       ...window.location,
       href: '',
@@ -67,13 +69,40 @@ describe('DataExtractionsPage', () => {
         username: 'operator@hermadata.it',
         is_superuser: false,
         role: 'operator',
-        permissions: ['DS'],
+        permissions: ALL_REPORTS,
         city_codes: [],
       })
     )
     renderWithProviders(<DataExtractionsPage />)
     await waitFor(() => {
       expect(screen.getAllByText('Provincia')).toHaveLength(3)
+    })
+  })
+})
+
+describe('DataExtractionsPage report permissions', () => {
+  afterEach(() => {
+    clearAuthState()
+  })
+
+  it('shows only the reports the user has a permission for', async () => {
+    setupAuthenticatedUser(false, ['DER'])
+    renderWithProviders(<DataExtractionsPage />)
+    await waitFor(() => {
+      expect(screen.getByText('Report ingressi')).toBeInTheDocument()
+    })
+    expect(screen.queryByText('Report riepilogativo')).not.toBeInTheDocument()
+    expect(screen.queryByText('Report giorni animale')).not.toBeInTheDocument()
+    expect(screen.queryByText('Report uscite')).not.toBeInTheDocument()
+  })
+
+  it('shows a message when the user has no report permission', async () => {
+    setupAuthenticatedUser(false, [])
+    renderWithProviders(<DataExtractionsPage />)
+    await waitFor(() => {
+      expect(
+        screen.getByText('Non hai i permessi per scaricare nessun report.')
+      ).toBeInTheDocument()
     })
   })
 })

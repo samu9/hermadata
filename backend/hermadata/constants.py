@@ -17,6 +17,9 @@ class Permission(str, Enum):
     UPLOAD_VET_DOCUMENT = "UVD"
     DOWNLOAD_DOCUMENT = "DD"
     DOWNLOAD_SUMMARY = "DS"
+    DOWNLOAD_DAYS_REPORT = "DDR"
+    DOWNLOAD_ENTRIES_REPORT = "DER"
+    DOWNLOAD_EXITS_REPORT = "DXR"
     SET_DOCUMENT_PERMISSION = "SDP"
     MANAGE_USERS = "MU"
     BROWSE_DELETED_ANIMALS = "BDA"
@@ -111,6 +114,15 @@ EXIT_TYPE_LABELS = {
 EXIT_TYPE_RACES: dict[ExitType, frozenset[str]] = {
     ExitType.territory_release: frozenset({"G"}),
 }
+
+# Types never counted in the overview report (report riepilogativo), as
+# in the shelter's own sheet. Mirrored in frontend/src/constants.ts.
+OVERVIEW_EXCLUDED_ENTRY_TYPES: frozenset[EntryType] = frozenset(
+    {EntryType.left_at_clinic, EntryType.liv}
+)
+OVERVIEW_EXCLUDED_EXIT_TYPES: frozenset[ExitType] = frozenset(
+    {ExitType.custody}
+)
 
 
 def is_exit_type_allowed_for_race(exit_type: ExitType, race_id: str) -> bool:

@@ -214,7 +214,10 @@ def serve_animal_list_report(
 def serve_animal_days_report(
     query: Annotated[AnimalDaysQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
-    current_user: Annotated[TokenData, Depends(get_current_user)],
+    current_user: Annotated[
+        TokenData,
+        Depends(require_permission(Permission.DOWNLOAD_DAYS_REPORT)),
+    ],
 ):
     if (
         current_user.city_codes
@@ -233,7 +236,12 @@ def serve_animal_days_report(
     )
 
 
-@router.get("/entries/report")
+@router.get(
+    "/entries/report",
+    dependencies=[
+        Depends(require_permission(Permission.DOWNLOAD_ENTRIES_REPORT))
+    ],
+)
 def serve_animal_entries_report(
     query: Annotated[AnimalEntriesQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
@@ -247,7 +255,12 @@ def serve_animal_entries_report(
     )
 
 
-@router.get("/exits/report")
+@router.get(
+    "/exits/report",
+    dependencies=[
+        Depends(require_permission(Permission.DOWNLOAD_EXITS_REPORT))
+    ],
+)
 def serve_animal_exits_report(
     query: Annotated[AnimalExitsQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
@@ -265,7 +278,9 @@ def serve_animal_exits_report(
 def serve_animal_overview_report(
     query: Annotated[AnimalOverviewQuery, Query()],
     service: Annotated[AnimalService, Depends(get_animal_service)],
-    current_user: Annotated[TokenData, Depends(get_current_user)],
+    current_user: Annotated[
+        TokenData, Depends(require_permission(Permission.DOWNLOAD_SUMMARY))
+    ],
 ):
     if current_user.city_codes:
         if not query.city_codes:

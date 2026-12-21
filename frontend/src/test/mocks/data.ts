@@ -13,7 +13,7 @@ export const mockRaces: Race[] = [
 export const mockEntryTypes = [
   { id: 'R', label: 'Ritrovato', healthcare_stage: true },
   { id: 'S', label: 'Sequestrato', healthcare_stage: true },
-  { id: 'V', label: 'Volontario', healthcare_stage: false },
+  { id: 'P', label: 'Volontario', healthcare_stage: false },
 ]
 
 export const mockExitTypes = [
@@ -150,7 +150,7 @@ export const mockLoginResponse = {
   username: 'admin@hermadata.it',
   is_superuser: true,
   role: 'admin',
-  permissions: ['CA', 'MA', 'UD', 'EAD', 'EAN', 'BPA', 'BNA', 'BAD', 'BAV', 'DD', 'DS', 'SDP', 'MU'],
+  permissions: ['CA', 'MA', 'UD', 'EAD', 'EAN', 'BPA', 'BNA', 'BAD', 'BAV', 'DD', 'DS', 'DDR', 'DER', 'DXR', 'SDP', 'MU'],
 }
 
 export const mockDashboardStats = {

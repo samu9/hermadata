@@ -1,6 +1,9 @@
 role,permission_code
 operator,CA
 operator,DS
+operator,DDR
+operator,DER
+operator,DXR
 operator,UD
 operator,MA
 operator,EAD
@@ -10,6 +13,9 @@ city_admin,BPA
 city_admin,BNA
 city_admin,DD
 city_admin,DS
+city_admin,DDR
+city_admin,DER
+city_admin,DXR
 volunteer,BPA
 operator,AAE
 volunteer,AAE

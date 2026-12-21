@@ -9,7 +9,10 @@ BNA,browse_not_present_animals,Visualizza animali non più presenti
 BAD,browse_adopters,Visualizza anagrafica adottanti
 BAV,browse_vets,Visualizza anagrafica veterinari
 DD,download_document,Scarica documenti dal sistema
-DS,download_summary,Scarica report riepilogativi
+DS,download_summary,Scarica report riepilogativo
+DDR,download_days_report,Scarica report giorni animale
+DER,download_entries_report,Scarica report ingressi
+DXR,download_exits_report,Scarica report uscite
 SDP,set_document_permission,Imposta permessi sui documenti
 MU,manage_users,"Gestisci utenti, ruoli e permessi"
 BDA,browse_deleted_animals,Visualizza animali eliminati

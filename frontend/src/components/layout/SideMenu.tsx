@@ -13,7 +13,7 @@ import {
 import { usePermissions } from "../../hooks/usePermissions"
 import logo from "../../assets/hermadata-primary.svg"
 import { useAuth } from "../../contexts/AuthContext"
-import { Permission } from "../../constants"
+import { Permission, REPORT_PERMISSIONS } from "../../constants"
 import { classNames } from "primereact/utils"
 import { faXmark } from "@fortawesome/free-solid-svg-icons"
 type MenuElementProps = {
@@ -116,7 +116,7 @@ const SideMenu = ({ isOpen = false, onClose }: Props) => {
                     />
                 )}
 
-                {can(Permission.DOWNLOAD_SUMMARY) && (
+                {REPORT_PERMISSIONS.some((p) => can(p)) && (
                     <MenuElement
                         to="/exports"
                         label="Estrazioni"
