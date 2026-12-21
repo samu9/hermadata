@@ -6,14 +6,14 @@ profile) and the EV / UVD permissions, granted to every role that can
 already browse vets.
 
 Revision ID: f62c86a62091
-Revises: 3f5c8d0a2b71
+Revises: 4a7d2e9c1f03
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "f62c86a62091"
-down_revision = "3f5c8d0a2b71"
+down_revision = "4a7d2e9c1f03"
 branch_labels = None
 depends_on = None
 
