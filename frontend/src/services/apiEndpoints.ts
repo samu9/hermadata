@@ -18,6 +18,13 @@ const ApiEndpoints = {
         list: (animalId: number) => `/animal/${animalId}/health-activities`,
         item: (animalId: number, activityId: number) =>
             `/animal/${animalId}/health-activities/${activityId}`,
+        documents: (animalId: number, activityId: number) =>
+            `/animal/${animalId}/health-activities/${activityId}/documents`,
+        document: (animalId: number, activityId: number, linkId: number) =>
+            `/animal/${animalId}/health-activities/${activityId}/documents/${linkId}`,
+        vets: "/health-activities/vets",
+        byVet: (vetId: number) => `/vet/${vetId}/health-activities`,
+        booklet: (animalId: number) => `/animal/${animalId}/health-booklet`,
     },
     animal: {
         getById: (code: string) => `/animal/${code}`,

@@ -6,6 +6,7 @@ import {
     faLocationDot,
     faPencil,
     faPhone,
+    faSyringe,
     faUserDoctor,
     IconDefinition,
 } from "@fortawesome/free-solid-svg-icons"
@@ -32,6 +33,8 @@ const buildTabs = (can: (code: string) => boolean): Tab[] => {
         { label: "Panoramica", path: "", icon: faHome, end: true },
         { label: "Documenti", path: "docs", icon: faFile },
     ]
+    can(Permission.BROWSE_HEALTH_ACTIVITY) &&
+        tabs.push({ label: "Eventi sanitari", path: "health", icon: faSyringe })
     can(Permission.EDIT_VET) &&
         tabs.push({ label: "Modifica", path: "edit", icon: faPencil })
     return tabs

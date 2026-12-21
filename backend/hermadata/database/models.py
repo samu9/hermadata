@@ -768,8 +768,22 @@ class AnimalHealthActivity(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     animal_id: Mapped[int] = mapped_column(ForeignKey("animal.id"), index=True)
+    # HealthActivityCategory: vaccine, vet visit or other
+    category: Mapped[str] = mapped_column(
+        String(3), server_default="ALT", default="ALT"
+    )
     activity_date: Mapped[date] = mapped_column(Date())
+    # Vaccine name, visit reason/outcome or free description
     description: Mapped[str] = mapped_column(Text())
+    # Vet who performed the vaccine or the visit
+    vet_id: Mapped[int | None] = mapped_column(
+        ForeignKey("vet.id"), nullable=True
+    )
+    # Vaccines only: batch (lotto) and booster (richiamo) date
+    vaccine_batch: Mapped[str | None] = mapped_column(
+        String(50), nullable=True
+    )
+    next_due_date: Mapped[date | None] = mapped_column(Date(), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(), server_default=func.now()
     )
@@ -778,4 +792,19 @@ class AnimalHealthActivity(Base):
     )
     deleted_at: Mapped[datetime | None] = mapped_column(
         DateTime(), nullable=True
+    )
+
+
+class AnimalHealthActivityDocument(Base):
+    """A document (certificate, report, ...) attached to a health event."""
+
+    __tablename__ = "animal_health_activity_document"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    health_activity_id: Mapped[int] = mapped_column(
+        ForeignKey("animal_health_activity.id"), index=True
+    )
+    document_id: Mapped[int] = mapped_column(ForeignKey("document.id"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(), server_default=func.now()
     )

@@ -101,7 +101,10 @@ import { ExitTypeOption } from "../utils/exitTypes"
 
 import {
     healthActivitySchema,
+    healthVetOptionSchema,
     HealthActivityFilters,
+    HealthCategory,
+    vetHealthActivitySchema,
     HealthActivityWrite,
 } from "../models/healthActivity.schema"
 
@@ -1005,6 +1008,49 @@ class ApiService {
 
     deleteHealthActivity(animalId: number, activityId: number) {
         return this.delete<void>(ApiEndpoints.healthActivity.item(animalId, activityId))
+    }
+
+    async attachHealthDocument(animalId: number, activityId: number, documentId: number) {
+        const result = await this.post(
+            ApiEndpoints.healthActivity.documents(animalId, activityId),
+            { document_id: documentId },
+        )
+        return healthActivitySchema.parse(result)
+    }
+
+    async detachHealthDocument(animalId: number, activityId: number, linkId: number) {
+        const result = await this.delete(
+            ApiEndpoints.healthActivity.document(animalId, activityId, linkId),
+        )
+        return healthActivitySchema.parse(result)
+    }
+
+    async openHealthDocument(animalId: number, activityId: number, linkId: number) {
+        const result = await this.get<{ url: string }>(
+            ApiEndpoints.healthActivity.document(animalId, activityId, linkId),
+        )
+        window.open(result.url)
+    }
+
+    async getVetHealthActivities(vetId: number, category?: HealthCategory[]) {
+        const result = await this.get(ApiEndpoints.healthActivity.byVet(vetId), { category })
+        return z.array(vetHealthActivitySchema).parse(result)
+    }
+
+    async getHealthVetOptions(q: string) {
+        const result = await this.get(ApiEndpoints.healthActivity.vets, { q })
+        return z.array(healthVetOptionSchema).parse(result)
+    }
+
+    async healthBooklet(animalId: number) {
+        const result = await this.inst.get(ApiEndpoints.healthActivity.booklet(animalId), {
+            responseType: "blob",
+        })
+        const filename = result.headers["x-filename"].toString()
+        const url = window.URL.createObjectURL(
+            new Blob([result.data], { type: "application/pdf" }),
+        )
+        return { url, filename }
     }
 
     getTherapies(animalId: number): Promise<Therapy[]> {

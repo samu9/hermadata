@@ -32,6 +32,21 @@ class Permission(str, Enum):
     DELETE_HEALTH_ACTIVITY = "DHA"
 
 
+class HealthActivityCategory(str, Enum):
+    """Category of an event in an animal's health register."""
+
+    vaccine = "VAC"
+    vet_visit = "VIS"
+    other = "ALT"
+
+
+HEALTH_ACTIVITY_CATEGORY_LABELS = {
+    HealthActivityCategory.vaccine: "Vaccinazione",
+    HealthActivityCategory.vet_visit: "Visita veterinaria",
+    HealthActivityCategory.other: "Altro",
+}
+
+
 class VetDocumentKind(str, Enum):
     invoice = "F"
     other = "A"

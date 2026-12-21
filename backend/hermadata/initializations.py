@@ -28,6 +28,7 @@ from hermadata.repositories.user_repository import SQLUserRepository
 from hermadata.repositories.vet_repository import SQLVetRepository
 from hermadata.services.adopter_service import AdopterService
 from hermadata.services.animal_service import AnimalService
+from hermadata.services.health_booklet_service import HealthBookletService
 from hermadata.services.user_service import TokenData, UserService
 from hermadata.settings import settings
 from hermadata.storage.base import StorageInterface
@@ -227,3 +228,22 @@ def get_current_user(
         raise credentials_exception from e
 
     return token_data
+
+
+def get_health_booklet_service(
+    animal_repository: Annotated[
+        SQLAnimalRepository, Depends(get_animal_repository)
+    ],
+    health_activity_repository: Annotated[
+        SQLHealthActivityRepository, Depends(get_health_activity_repository)
+    ],
+    therapy_repository: Annotated[
+        SQLTherapyRepository, Depends(get_therapy_repository)
+    ],
+) -> HealthBookletService:
+    return HealthBookletService(
+        animal_repository=animal_repository,
+        health_activity_repository=health_activity_repository,
+        therapy_repository=therapy_repository,
+        report_generator=report_generator,
+    )

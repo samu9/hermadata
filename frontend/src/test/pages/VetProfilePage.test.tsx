@@ -13,6 +13,7 @@ import { Permission } from "../../constants"
 import VetProfilePage from "../../pages/VetProfilePage"
 import VetOverview from "../../components/vet/profile/VetOverview"
 import VetDocs from "../../components/vet/profile/VetDocs"
+import VetHealthEvents from "../../components/vet/profile/VetHealthEvents"
 import VetsPage from "../../pages/VetsPage"
 
 const BASE_URL = "http://localhost:8000"
@@ -73,6 +74,7 @@ const renderProfile = (path: string) =>
             <Route path="/vets/:id" element={<VetProfilePage />}>
                 <Route index element={<VetOverview />} />
                 <Route path="docs" element={<VetDocs />} />
+                <Route path="health" element={<VetHealthEvents />} />
             </Route>
         </Routes>,
         { routerProps: { initialEntries: [path] } },
@@ -261,3 +263,127 @@ describe("VetList", () => {
         ).toBeInTheDocument()
     })
 })
+
+const healthEvents = [
+    {
+        id: 7,
+        animal_id: 21,
+        animal_code: "C0021",
+        animal_name: "Fido",
+        category: "VIS",
+        activity_date: "2026-03-10",
+        description: "Controllo post operatorio",
+        vet_id: 3,
+        vet_name: "AMBULATORIO ZAMPE FELICI",
+        vaccine_batch: null,
+        next_due_date: null,
+        documents: [
+            { id: 4, document_id: 40, filename: "referto.pdf", mimetype: "application/pdf" },
+        ],
+    },
+    {
+        id: 5,
+        animal_id: 22,
+        animal_code: "G0022",
+        animal_name: null,
+        category: "VAC",
+        activity_date: "2026-02-01",
+        description: "Trivalente felina",
+        vet_id: 3,
+        vet_name: "AMBULATORIO ZAMPE FELICI",
+        vaccine_batch: "T55",
+        next_due_date: "2027-02-01",
+        documents: [],
+    },
+]
+
+describe("VetProfilePage health events", () => {
+    let categories: string[][]
+
+    beforeEach(() => {
+        categories = []
+        setupAuthenticatedUser(false, [
+            Permission.BROWSE_VETS,
+            Permission.BROWSE_HEALTH_ACTIVITY,
+        ])
+        server.use(
+            http.get(`${BASE_URL}/vet/3/profile`, () =>
+                HttpResponse.json(profile),
+            ),
+            http.get(`${BASE_URL}/vet/3/documents`, () =>
+                HttpResponse.json(documents),
+            ),
+            http.get(`${BASE_URL}/vet/3/health-activities`, ({ request }) => {
+                const category = new URL(request.url).searchParams.getAll(
+                    "category",
+                )
+                categories.push(category)
+                return HttpResponse.json(
+                    healthEvents.filter(
+                        (e) => !category.length || category.includes(e.category),
+                    ),
+                )
+            }),
+        )
+    })
+
+    afterEach(() => {
+        clearAuthState()
+    })
+
+    it("lists the events of the vet's animals with links and documents", async () => {
+        renderProfile("/vets/3/health")
+
+        expect(
+            await screen.findByText("Controllo post operatorio"),
+        ).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: "Eventi sanitari" })).toBeInTheDocument()
+        expect(screen.getByText("2 eventi su 2 animali")).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: /Fido/ })).toHaveAttribute(
+            "href",
+            "/animal/21/health",
+        )
+        expect(screen.getByText("Senza nome")).toBeInTheDocument()
+        expect(screen.getByText(/Lotto T55/)).toHaveTextContent(
+            "Richiamo 01/02/2027",
+        )
+        expect(
+            screen.getByRole("button", { name: "referto.pdf" }),
+        ).toBeInTheDocument()
+        // Read only: no upload or removal from the vet profile
+        expect(screen.queryByRole("button", { name: "Allega" })).not.toBeInTheDocument()
+        expect(
+            screen.queryByRole("button", { name: "Rimuovi referto.pdf" }),
+        ).not.toBeInTheDocument()
+    })
+
+    it("filters by category", async () => {
+        renderProfile("/vets/3/health")
+
+        await screen.findByText("Controllo post operatorio")
+        await userEvent.click(screen.getByRole("button", { name: "Vaccinazioni" }))
+
+        await waitFor(() =>
+            expect(
+                screen.queryByText("Controllo post operatorio"),
+            ).not.toBeInTheDocument(),
+        )
+        expect(screen.getByText("Trivalente felina")).toBeInTheDocument()
+        expect(categories[categories.length - 1]).toEqual(["VAC"])
+    })
+
+    it("hides the tab without the health register permission", async () => {
+        setupAuthenticatedUser(false, [Permission.BROWSE_VETS])
+        renderProfile("/vets/3")
+
+        expect(
+            await screen.findByRole("heading", {
+                name: "AMBULATORIO ZAMPE FELICI",
+            }),
+        ).toBeInTheDocument()
+        expect(
+            screen.queryByRole("link", { name: "Eventi sanitari" }),
+        ).not.toBeInTheDocument()
+    })
+})
+

@@ -63,6 +63,32 @@ def require_permission(permission_code: Permission | str):
     return permission_dependency
 
 
+def require_any_permission(*permission_codes: Permission | str):
+    """Like require_permission, but any one of the permissions is enough."""
+
+    codes = [
+        code.value if isinstance(code, Permission) else code
+        for code in permission_codes
+    ]
+
+    def permission_dependency(
+        current_user: Annotated[TokenData, Depends(get_current_user)],
+    ) -> TokenData:
+        if current_user.is_superuser:
+            return current_user
+        if not any(code in current_user.permissions for code in codes):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=(
+                    "Insufficient permissions. Required one of: "
+                    + ", ".join(codes)
+                ),
+            )
+        return current_user
+
+    return permission_dependency
+
+
 def check_permission(
     current_user: TokenData, permission_code: Permission | str
 ) -> bool:
