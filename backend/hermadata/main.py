@@ -58,6 +58,7 @@ def build_app():
     app.include_router(user_router.router)
     app.include_router(structure_router.router)
     app.include_router(health_activity_router.router)
+    app.include_router(health_activity_router.common_router)
     app.include_router(therapy_router.router)
     app.include_router(reminders_router)
 
