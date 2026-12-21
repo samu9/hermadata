@@ -31,6 +31,7 @@ import VetsPage from "../pages/VetsPage"
 import VetProfilePage from "../pages/VetProfilePage"
 import VetOverview from "../components/vet/profile/VetOverview"
 import VetDocs from "../components/vet/profile/VetDocs"
+import VetHealthEvents from "../components/vet/profile/VetHealthEvents"
 import VetEdit from "../components/vet/profile/VetEdit"
 
 const routes: RouteObject[] = [
@@ -130,6 +131,7 @@ const routes: RouteObject[] = [
                         children: [
                             { index: true, element: <VetOverview /> },
                             { path: "docs", element: <VetDocs /> },
+                            { path: "health", element: <VetHealthEvents /> },
                             { path: "edit", element: <VetEdit /> },
                         ],
                     },

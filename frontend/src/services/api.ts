@@ -103,6 +103,8 @@ import {
     healthActivitySchema,
     healthVetOptionSchema,
     HealthActivityFilters,
+    HealthCategory,
+    vetHealthActivitySchema,
     HealthActivityWrite,
 } from "../models/healthActivity.schema"
 
@@ -1028,6 +1030,11 @@ class ApiService {
             ApiEndpoints.healthActivity.document(animalId, activityId, linkId),
         )
         window.open(result.url)
+    }
+
+    async getVetHealthActivities(vetId: number, category?: HealthCategory[]) {
+        const result = await this.get(ApiEndpoints.healthActivity.byVet(vetId), { category })
+        return z.array(vetHealthActivitySchema).parse(result)
     }
 
     async getHealthVetOptions(q: string) {

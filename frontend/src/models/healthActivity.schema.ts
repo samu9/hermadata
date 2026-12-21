@@ -91,6 +91,12 @@ export const healthActivitySchema = z.object({
     documents: z.array(healthActivityDocumentSchema),
 })
 
+/** A health event as listed on the profile of the vet who did it. */
+export const vetHealthActivitySchema = healthActivitySchema.extend({
+    animal_code: z.string(),
+    animal_name: z.string().nullish(),
+})
+
 export const healthVetOptionSchema = z.object({
     id: z.number(),
     label: z.string(),
@@ -108,6 +114,7 @@ export type HealthActivityForm = {
     next_due_date?: string | null
 }
 export type HealthActivityWrite = z.output<typeof healthActivityWriteSchema>
+export type VetHealthActivity = z.infer<typeof vetHealthActivitySchema>
 export type HealthVetOption = z.infer<typeof healthVetOptionSchema>
 export type HealthActivityFilters = {
     description?: string

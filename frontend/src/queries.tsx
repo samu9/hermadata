@@ -5,7 +5,7 @@ import { AdopterSearch } from "./models/adopter.schema"
 import { AnimalSearchQuery } from "./models/animal.schema"
 import { UserPermissionOverride } from "./models/permission.schema"
 import { NewTherapy } from "./models/therapy.schema"
-import { HealthActivityFilters, HealthActivityWrite } from "./models/healthActivity.schema"
+import { HealthActivityFilters, HealthActivityWrite, HealthCategory } from "./models/healthActivity.schema"
 import { VetSearch } from "./models/vet.schema"
 
 export const useAnimalSearchQuery = (queryData: AnimalSearchQuery) =>
@@ -206,6 +206,17 @@ export const useVetProfileQuery = (id: number) =>
         retry: false,
     })
 
+export const useVetHealthActivitiesQuery = (
+    vetId: number,
+    category: HealthCategory[] | undefined,
+    enabled: boolean,
+) =>
+    useQuery(["vet-health-activities", vetId, category], {
+        queryFn: () => apiService.getVetHealthActivities(vetId, category),
+        enabled: enabled && Number.isFinite(vetId),
+        keepPreviousData: true,
+    })
+
 export const useVetDocumentsQuery = (id: number) =>
     useQuery(["vet-documents", id], {
         queryFn: () => apiService.getVetDocuments(id),
@@ -340,7 +351,13 @@ export const useSaveHealthActivityMutation = (animalId: number) => {
         ({ id, data }: { id?: number; data: HealthActivityWrite }) => id
             ? apiService.updateHealthActivity(animalId, id, data)
             : apiService.createHealthActivity(animalId, data),
-        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+        {
+            onSuccess: () => {
+                queryClient.invalidateQueries(["health-activities", animalId])
+                // The same events are listed on their vet's profile
+                queryClient.invalidateQueries("vet-health-activities")
+            },
+        },
     )
 }
 
@@ -356,7 +373,13 @@ export const useAttachHealthDocumentsMutation = (animalId: number) => {
                 await apiService.attachHealthDocument(animalId, activityId, documentId)
             }
         },
-        { onSettled: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+        {
+            onSettled: () => {
+                queryClient.invalidateQueries(["health-activities", animalId])
+                // The same events are listed on their vet's profile
+                queryClient.invalidateQueries("vet-health-activities")
+            },
+        },
     )
 }
 
@@ -365,7 +388,13 @@ export const useDetachHealthDocumentMutation = (animalId: number) => {
     return useMutation(
         ({ activityId, linkId }: { activityId: number; linkId: number }) =>
             apiService.detachHealthDocument(animalId, activityId, linkId),
-        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+        {
+            onSuccess: () => {
+                queryClient.invalidateQueries(["health-activities", animalId])
+                // The same events are listed on their vet's profile
+                queryClient.invalidateQueries("vet-health-activities")
+            },
+        },
     )
 }
 
@@ -373,6 +402,12 @@ export const useDeleteHealthActivityMutation = (animalId: number) => {
     const queryClient = useQueryClient()
     return useMutation(
         (id: number) => apiService.deleteHealthActivity(animalId, id),
-        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+        {
+            onSuccess: () => {
+                queryClient.invalidateQueries(["health-activities", animalId])
+                // The same events are listed on their vet's profile
+                queryClient.invalidateQueries("vet-health-activities")
+            },
+        },
     )
 }

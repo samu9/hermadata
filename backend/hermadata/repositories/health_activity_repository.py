@@ -74,6 +74,13 @@ class HealthActivityRead(BaseModel):
     documents: list[HealthActivityDocumentRead] = []
 
 
+class VetHealthActivityRead(HealthActivityRead):
+    """A health event as listed on the profile of the vet who did it."""
+
+    animal_code: str
+    animal_name: str | None = None
+
+
 class HealthVetOption(BaseModel):
     id: int
     label: str
@@ -292,6 +299,44 @@ class SQLHealthActivityRepository(SQLBaseRepository):
         self.session.delete(link)
         self.session.flush()
         return self.get(animal_id, activity_id)
+
+    def list_by_vet(
+        self,
+        vet_id: int,
+        categories: list[HealthActivityCategory] | None = None,
+    ) -> list[VetHealthActivityRead]:
+        """Health events of any animal performed by the vet, newest first.
+        Events of deleted animals are left out."""
+        if self.session.get(Vet, vet_id) is None:
+            raise HTTPException(404, "Veterinario non trovato")
+        query = (
+            select(AnimalHealthActivity, Animal.code, Animal.name)
+            .join(Animal, Animal.id == AnimalHealthActivity.animal_id)
+            .where(
+                AnimalHealthActivity.vet_id == vet_id,
+                AnimalHealthActivity.deleted_at.is_(None),
+                Animal.deleted_at.is_(None),
+            )
+        )
+        if categories:
+            query = query.where(
+                AnimalHealthActivity.category.in_(
+                    [c.value for c in categories]
+                )
+            )
+        rows = self.session.execute(
+            query.order_by(
+                AnimalHealthActivity.activity_date.desc(),
+                AnimalHealthActivity.id.desc(),
+            )
+        ).all()
+        reads = self._read([row[0] for row in rows])
+        return [
+            VetHealthActivityRead(
+                **read.model_dump(), animal_code=row.code, animal_name=row.name
+            )
+            for read, row in zip(reads, rows, strict=True)
+        ]
 
     def vet_options(
         self, q: str | None = None, limit: int = 20

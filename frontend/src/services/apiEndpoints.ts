@@ -23,6 +23,7 @@ const ApiEndpoints = {
         document: (animalId: number, activityId: number, linkId: number) =>
             `/animal/${animalId}/health-activities/${activityId}/documents/${linkId}`,
         vets: "/health-activities/vets",
+        byVet: (vetId: number) => `/vet/${vetId}/health-activities`,
         booklet: (animalId: number) => `/animal/${animalId}/health-booklet`,
     },
     animal: {

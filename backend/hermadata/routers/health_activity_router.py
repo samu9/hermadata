@@ -17,6 +17,7 @@ from hermadata.repositories.health_activity_repository import (
     HealthActivityWrite,
     HealthVetOption,
     SQLHealthActivityRepository,
+    VetHealthActivityRead,
 )
 from hermadata.routers.document_router import DocumentUrlResponse, document_url
 from hermadata.services.health_booklet_service import HealthBookletService
@@ -29,6 +30,7 @@ common_router = APIRouter(
     prefix="/health-activities", tags=["health-activities"]
 )
 booklet_router = APIRouter(tags=["health-activities"])
+vet_router = APIRouter(prefix="/vet/{vet_id}", tags=["health-activities"])
 
 Repository = Annotated[
     SQLHealthActivityRepository, Depends(get_health_activity_repository)
@@ -169,6 +171,23 @@ def vet_options(repo: Repository, q: str | None = None):
     """Vets to link to a vaccine or visit, without the vet registry
     permission."""
     return repo.vet_options(q)
+
+
+@vet_router.get(
+    "/health-activities",
+    response_model=list[VetHealthActivityRead],
+    dependencies=[
+        Depends(require_permission(Permission.BROWSE_VETS)),
+        Depends(require_permission(Permission.BROWSE_HEALTH_ACTIVITY)),
+    ],
+)
+def list_vet_activities(
+    vet_id: int,
+    repo: Repository,
+    category: Annotated[list[HealthActivityCategory] | None, Query()] = None,
+):
+    """Health events of every animal the vet vaccinated or visited."""
+    return repo.list_by_vet(vet_id, categories=category)
 
 
 @booklet_router.get(

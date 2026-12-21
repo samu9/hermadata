@@ -1,3 +1,6 @@
+from datetime import datetime
+
+from hermadata.database.models import Animal
 from hermadata.initializations import get_current_user
 from hermadata.services.health_booklet_service import HealthBookletService
 from hermadata.services.user_service import TokenData
@@ -251,3 +254,43 @@ def test_booklet_permission(app, make_animal):
     animal_id = make_animal()
     as_user(app, ["CHA"])
     assert app.get(f"/animal/{animal_id}/health-booklet").status_code == 403
+
+
+def test_vet_activities(app, make_animal, make_vet, db_session):
+    vet_id, other_vet = make_vet(), make_vet()
+    animal_id, deleted_id = make_animal(), make_animal()
+    old = app.post(
+        url(animal_id), json=vaccine(vet_id, activity_date="2026-01-01")
+    ).json()
+    visit = app.post(
+        url(animal_id),
+        json={**vaccine(vet_id), "category": "VIS", "description": "Esito"},
+    ).json()
+    app.post(url(animal_id), json=vaccine(other_vet))
+    app.post(url(deleted_id), json=vaccine(vet_id))
+    removed = app.post(url(animal_id), json=vaccine(vet_id)).json()
+    app.delete(url(animal_id, removed["id"]))
+    db_session.get(Animal, deleted_id).deleted_at = datetime.utcnow()
+    db_session.flush()
+
+    events = app.get(f"/vet/{vet_id}/health-activities")
+    assert events.status_code == 200
+    assert [e["id"] for e in events.json()] == [visit["id"], old["id"]]
+    animal = db_session.get(Animal, animal_id)
+    assert events.json()[0]["animal_code"] == animal.code
+    assert events.json()[0]["animal_id"] == animal_id
+
+    vaccines = app.get(
+        f"/vet/{vet_id}/health-activities", params={"category": "VAC"}
+    ).json()
+    assert [e["id"] for e in vaccines] == [old["id"]]
+    assert app.get("/vet/99999999/health-activities").status_code == 404
+
+
+def test_vet_activities_permissions(app, make_vet):
+    vet_id = make_vet()
+    for permissions in (["BAV"], ["BHA"]):
+        as_user(app, permissions)
+        assert app.get(f"/vet/{vet_id}/health-activities").status_code == 403
+    as_user(app, ["BAV", "BHA"])
+    assert app.get(f"/vet/{vet_id}/health-activities").status_code == 200
