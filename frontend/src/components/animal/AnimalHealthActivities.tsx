@@ -1,4 +1,4 @@
-import { useRef, useState } from "react"
+import { useState } from "react"
 import { format, parseISO } from "date-fns"
 import { AutoComplete } from "primereact/autocomplete"
 import { Button } from "primereact/button"
@@ -9,7 +9,6 @@ import { Dialog } from "primereact/dialog"
 import { InputText } from "primereact/inputtext"
 import { InputTextarea } from "primereact/inputtextarea"
 import { SelectButton } from "primereact/selectbutton"
-import { Tag } from "primereact/tag"
 import { Permission } from "../../constants"
 import { useAuth } from "../../contexts/AuthContext"
 import { apiService } from "../../main"
@@ -27,11 +26,11 @@ import {
 import {
     useAttachHealthDocumentsMutation,
     useDeleteHealthActivityMutation,
-    useDetachHealthDocumentMutation,
     useHealthActivitiesQuery,
     useSaveHealthActivityMutation,
 } from "../../queries"
 import { toastService } from "../../services/toast"
+import { ActivityDetails, CategoryTag, DocumentsCell } from "./HealthActivityParts"
 
 const formatDate = (value: string) => format(parseISO(value), "dd/MM/yyyy")
 
@@ -39,12 +38,6 @@ const CATEGORY_TABS: { label: string; value: HealthCategory | "ALL" }[] = [
     { label: "Tutti", value: "ALL" },
     ...HEALTH_CATEGORIES.map((c) => ({ label: HEALTH_CATEGORY_META[c].plural, value: c })),
 ]
-
-const CATEGORY_SEVERITY: Record<HealthCategory, "success" | "info" | null> = {
-    VAC: "success",
-    VIS: "info",
-    ALT: null,
-}
 
 const emptyForm = (category: HealthCategory): HealthActivityForm => ({
     category,
@@ -77,59 +70,6 @@ const VetPicker = ({ value, onChange }: {
             else if (typeof event.value === "object") onChange(event.value)
         }} />
 }
-
-const DocumentsCell = ({ activity, canAttach, canDetach }: {
-    activity: HealthActivity
-    canAttach: boolean
-    canDetach: boolean
-}) => {
-    const inputRef = useRef<HTMLInputElement>(null)
-    const attach = useAttachHealthDocumentsMutation(activity.animal_id)
-    const detach = useDetachHealthDocumentMutation(activity.animal_id)
-    return <div className="flex flex-col gap-1">
-        {activity.documents.map((doc) => <div key={doc.id} className="flex items-center gap-1">
-            <Button link className="p-0 text-left text-sm break-all" icon="pi pi-file" label={doc.filename}
-                onClick={() => apiService.openHealthDocument(activity.animal_id, activity.id, doc.id)} />
-            {canDetach && <Button icon="pi pi-times" text rounded size="small" severity="danger"
-                aria-label={`Rimuovi ${doc.filename}`} disabled={detach.isLoading}
-                onClick={() => confirmDialog({
-                    header: "Rimuovi documento",
-                    message: `Vuoi rimuovere ${doc.filename} da questo evento?`,
-                    acceptLabel: "Rimuovi", rejectLabel: "Annulla",
-                    acceptClassName: "p-button-danger",
-                    accept: () => detach.mutate({ activityId: activity.id, linkId: doc.id }),
-                })} />}
-        </div>)}
-        {canAttach && <>
-            <input ref={inputRef} type="file" multiple className="hidden"
-                aria-label={`Allega documenti all'evento del ${formatDate(activity.activity_date)}`}
-                onChange={async (event) => {
-                    const files = Array.from(event.target.files || [])
-                    event.target.value = ""
-                    if (!files.length) return
-                    try {
-                        await attach.mutateAsync({ activityId: activity.id, files })
-                        toastService.showSuccess("Documenti allegati")
-                    } catch { /* HTTP errors are toasted by the API interceptor. */ }
-                }} />
-            <Button icon="pi pi-paperclip" label="Allega" text size="small" className="self-start"
-                loading={attach.isLoading} onClick={() => inputRef.current?.click()} />
-        </>}
-    </div>
-}
-
-const ActivityDetails = ({ activity }: { activity: HealthActivity }) => <div className="flex flex-col gap-1">
-    <span className="whitespace-pre-wrap break-words">{activity.description}</span>
-    {activity.vet_name && <span className="text-sm text-surface-500">
-        <i className="pi pi-user mr-1 text-xs" />{activity.vet_name}
-    </span>}
-    {activity.category === "VAC" && (activity.vaccine_batch || activity.next_due_date) &&
-        <span className="text-sm text-surface-500">
-            {activity.vaccine_batch && <>Lotto {activity.vaccine_batch}</>}
-            {activity.vaccine_batch && activity.next_due_date && " · "}
-            {activity.next_due_date && <>Richiamo {formatDate(activity.next_due_date)}</>}
-        </span>}
-</div>
 
 const AnimalHealthActivities = ({ animalId }: { animalId: number }) => {
     const { can } = useAuth()
@@ -258,9 +198,7 @@ const AnimalHealthActivities = ({ animalId }: { animalId: number }) => {
             <Column field="activity_date" header="Data" style={{ width: "8rem" }}
                 body={(activity: HealthActivity) => formatDate(activity.activity_date)} />
             <Column field="category" header="Tipo" style={{ width: "11rem" }}
-                body={(activity: HealthActivity) => <Tag severity={CATEGORY_SEVERITY[activity.category]}
-                    icon={HEALTH_CATEGORY_META[activity.category].icon}
-                    value={HEALTH_CATEGORY_META[activity.category].label} />} />
+                body={(activity: HealthActivity) => <CategoryTag category={activity.category} />} />
             <Column field="description" header="Dettagli"
                 body={(activity: HealthActivity) => <ActivityDetails activity={activity} />} />
             <Column header="Documenti" style={{ width: "16rem" }}
