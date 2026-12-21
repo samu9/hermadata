@@ -16,6 +16,7 @@ from hermadata.initializations import get_document_repository
 from hermadata.permissions import require_permission
 from hermadata.repositories.document_repository import (
     DocKindModel,
+    DocumentDownloadData,
     NewDocKindModel,
     NewDocument,
     SQLDocumentRepository,
@@ -132,6 +133,16 @@ def serve_document(
                 detail="Insufficient permissions to view this document",
             )
 
+    return document_url(document_id, doc, doc_repo, request)
+
+
+def document_url(
+    document_id: int,
+    doc: DocumentDownloadData,
+    doc_repo: SQLDocumentRepository,
+    request: Request,
+) -> DocumentUrlResponse:
+    """Short-lived URL to download a document, whatever its storage."""
     storage_backend = doc_repo.storage[doc.storage_service]
     display_name = download_filename(doc.title, doc.filename, doc.mimetype)
     presigned_url = storage_backend.get_presigned_url(
