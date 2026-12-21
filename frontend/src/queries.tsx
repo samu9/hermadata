@@ -344,6 +344,31 @@ export const useSaveHealthActivityMutation = (animalId: number) => {
     )
 }
 
+/**
+ * Uploads the files and attaches them to a health event, one at a time.
+ */
+export const useAttachHealthDocumentsMutation = (animalId: number) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        async ({ activityId, files }: { activityId: number; files: File[] }) => {
+            for (const file of files) {
+                const documentId = await apiService.uploadDoc(file)
+                await apiService.attachHealthDocument(animalId, activityId, documentId)
+            }
+        },
+        { onSettled: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+    )
+}
+
+export const useDetachHealthDocumentMutation = (animalId: number) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        ({ activityId, linkId }: { activityId: number; linkId: number }) =>
+            apiService.detachHealthDocument(animalId, activityId, linkId),
+        { onSuccess: () => queryClient.invalidateQueries(["health-activities", animalId]) },
+    )
+}
+
 export const useDeleteHealthActivityMutation = (animalId: number) => {
     const queryClient = useQueryClient()
     return useMutation(
