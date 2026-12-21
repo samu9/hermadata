@@ -1,0 +1,174 @@
+{% extends "base.jinja" %}
+{% block styles %}
+<style>
+    .booklet-section {
+        margin-top: 20px;
+    }
+    .booklet-section h2 {
+        font-size: 1rem;
+        font-weight: bold;
+        text-transform: uppercase;
+        border-bottom: 2px solid #444;
+        padding-bottom: 2px;
+        margin-bottom: 6px;
+        page-break-after: avoid;
+    }
+    .booklet-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.8rem;
+        text-align: left;
+    }
+    .booklet-table th {
+        background: #eee;
+        font-weight: bold;
+        border: 1px solid #999;
+        padding: 3px 6px;
+    }
+    .booklet-table td {
+        border: 1px solid #999;
+        padding: 3px 6px;
+        vertical-align: top;
+    }
+    .booklet-table tr {
+        page-break-inside: avoid;
+    }
+    .booklet-table .date {
+        width: 5.5rem;
+        white-space: nowrap;
+    }
+    .booklet-table .multiline {
+        white-space: pre-wrap;
+    }
+    .attachments {
+        font-size: 0.7rem;
+        color: #555;
+        margin-top: 2px;
+    }
+    .empty {
+        font-size: 0.8rem;
+        font-style: italic;
+        color: #666;
+    }
+</style>
+{% endblock %}
+{% macro attachments_line(attachments) %}
+{%- if attachments %}
+<div class="attachments">Allegati: {{ attachments | join(", ") }}</div>
+{%- endif %}
+{% endmacro %}
+{% block content %}
+{% include 'animal_data.jinja' %}
+
+<div class="booklet-section">
+    <h2>1. Vaccinazioni</h2>
+    {% if vaccines %}
+    <table class="booklet-table">
+        <thead>
+            <tr>
+                <th class="date">Data</th>
+                <th>Vaccino</th>
+                <th>Lotto</th>
+                <th>Veterinario</th>
+                <th class="date">Richiamo</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in vaccines %}
+            <tr>
+                <td class="date">{{ v.date }}</td>
+                <td>{{ v.name }}{{ attachments_line(v.attachments) }}</td>
+                <td>{{ v.batch }}</td>
+                <td>{{ v.vet }}</td>
+                <td class="date">{{ v.next_due_date }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Nessuna vaccinazione registrata.</p>
+    {% endif %}
+</div>
+
+<div class="booklet-section">
+    <h2>2. Visite veterinarie</h2>
+    {% if visits %}
+    <table class="booklet-table">
+        <thead>
+            <tr>
+                <th class="date">Data</th>
+                <th style="width: 30%">Veterinario</th>
+                <th>Motivo ed esito</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for v in visits %}
+            <tr>
+                <td class="date">{{ v.date }}</td>
+                <td>{{ v.vet }}</td>
+                <td>
+                    <div class="multiline">{{ v.description }}</div>
+                    {{ attachments_line(v.attachments) }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Nessuna visita veterinaria registrata.</p>
+    {% endif %}
+</div>
+
+<div class="booklet-section">
+    <h2>3. Terapie</h2>
+    {% if therapies %}
+    <table class="booklet-table">
+        <thead>
+            <tr>
+                <th class="date">Inizio</th>
+                <th class="date">Fine</th>
+                <th>Terapia</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for t in therapies %}
+            <tr>
+                <td class="date">{{ t.start_date }}</td>
+                <td class="date">{{ t.end_date or "in corso" }}</td>
+                <td class="multiline">{{ t.description }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Nessuna terapia registrata.</p>
+    {% endif %}
+</div>
+
+<div class="booklet-section">
+    <h2>4. Altri trattamenti e annotazioni</h2>
+    {% if others %}
+    <table class="booklet-table">
+        <thead>
+            <tr>
+                <th class="date">Data</th>
+                <th>Descrizione</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for o in others %}
+            <tr>
+                <td class="date">{{ o.date }}</td>
+                <td>
+                    <div class="multiline">{{ o.description }}</div>
+                    {{ attachments_line(o.attachments) }}
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+    {% else %}
+    <p class="empty">Nessuna altra annotazione sanitaria.</p>
+    {% endif %}
+</div>
+{% endblock %}

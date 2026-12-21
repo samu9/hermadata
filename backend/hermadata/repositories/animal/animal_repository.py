@@ -54,6 +54,7 @@ from hermadata.models import PaginationResult, UtilElement
 from hermadata.reports.report_generator import (
     AdopterVariables,
     AnimalVariables,
+    HealthBookletAnimalVariables,
     ReportAdoptionVariables,
     ReportVariationVariables,
     StructureVariables,
@@ -2073,9 +2074,23 @@ class SQLAnimalRepository(SQLBaseRepository):
             city=data.city,
         )
 
-    def _get_animal_data_report_variables(
-        self, animal_id: int, animal_entry_id: int | None = None
-    ) -> AnimalVariables:
+    def get_health_booklet_header(
+        self, animal_id: int
+    ) -> tuple[HealthBookletAnimalVariables, StructureVariables | None]:
+        """Animal data and current structure on top of the booklet."""
+        return (
+            self._get_animal_data_report_variables(
+                animal_id, model=HealthBookletAnimalVariables
+            ),
+            self._get_structure_report_variables(animal_id),
+        )
+
+    def _get_animal_data_report_variables[T: AnimalVariables](
+        self,
+        animal_id: int,
+        animal_entry_id: int | None = None,
+        model: type[T] = AnimalVariables,
+    ) -> T:
         entry_condition = (
             AnimalEntry.id == animal_entry_id
             if animal_entry_id is not None
@@ -2104,7 +2119,11 @@ class SQLAnimalRepository(SQLBaseRepository):
                     entry_condition,
                 ),
             )
-            .join(Comune, AnimalEntry.origin_city_code == Comune.id)
+            .join(
+                Comune,
+                AnimalEntry.origin_city_code == Comune.id,
+                isouter=True,
+            )
             .join(Breed, Breed.id == Animal.breed_id, isouter=True)
             .join(Race, Race.id == Animal.race_id)
             .join(FurColor, FurColor.id == Animal.color, isouter=True)
@@ -2114,7 +2133,7 @@ class SQLAnimalRepository(SQLBaseRepository):
             )
         ).one()
 
-        animal_variables = AnimalVariables.model_validate(
+        animal_variables = model.model_validate(
             dict(zip(data._fields, data, strict=False))
         )
         return animal_variables

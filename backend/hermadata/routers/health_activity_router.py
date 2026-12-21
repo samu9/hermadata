@@ -1,13 +1,14 @@
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel
 
 from hermadata.constants import HealthActivityCategory, Permission
 from hermadata.initializations import (
     get_document_repository,
     get_health_activity_repository,
+    get_health_booklet_service,
 )
 from hermadata.permissions import require_any_permission, require_permission
 from hermadata.repositories.document_repository import SQLDocumentRepository
@@ -18,6 +19,7 @@ from hermadata.repositories.health_activity_repository import (
     SQLHealthActivityRepository,
 )
 from hermadata.routers.document_router import DocumentUrlResponse, document_url
+from hermadata.services.health_booklet_service import HealthBookletService
 
 router = APIRouter(
     prefix="/animal/{animal_id}/health-activities", tags=["health-activities"]
@@ -26,6 +28,7 @@ router = APIRouter(
 common_router = APIRouter(
     prefix="/health-activities", tags=["health-activities"]
 )
+booklet_router = APIRouter(tags=["health-activities"])
 
 Repository = Annotated[
     SQLHealthActivityRepository, Depends(get_health_activity_repository)
@@ -166,3 +169,23 @@ def vet_options(repo: Repository, q: str | None = None):
     """Vets to link to a vaccine or visit, without the vet registry
     permission."""
     return repo.vet_options(q)
+
+
+@booklet_router.get(
+    "/animal/{animal_id}/health-booklet",
+    dependencies=[
+        Depends(require_permission(Permission.BROWSE_HEALTH_ACTIVITY))
+    ],
+)
+def health_booklet(
+    animal_id: int,
+    service: Annotated[
+        HealthBookletService, Depends(get_health_booklet_service)
+    ],
+):
+    filename, pdf = service.render(animal_id)
+    return Response(
+        content=pdf,
+        media_type="application/pdf",
+        headers={"X-filename": filename},
+    )

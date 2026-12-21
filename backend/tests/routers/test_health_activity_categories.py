@@ -1,4 +1,5 @@
 from hermadata.initializations import get_current_user
+from hermadata.services.health_booklet_service import HealthBookletService
 from hermadata.services.user_service import TokenData
 
 
@@ -193,3 +194,60 @@ def test_vet_options(app, make_vet):
     )
     as_user(app, ["BHA"])
     assert app.get("/health-activities/vets").status_code == 403
+
+
+def test_booklet_sections(app, make_animal, make_vet, monkeypatch):
+    animal_id, vet_id = make_animal(), make_vet()
+    app.post(url(animal_id), json=vaccine(vet_id))
+    app.post(
+        url(animal_id),
+        json={**vaccine(vet_id), "category": "VIS", "description": "Esito"},
+    )
+    app.post(
+        url(animal_id),
+        json={
+            "category": "ALT",
+            "activity_date": "2026-01-01",
+            "description": "Antiparassitario",
+        },
+    )
+    later = app.post(
+        url(animal_id), json=vaccine(activity_date="2026-04-01")
+    ).json()
+    app.post(
+        f"{url(animal_id, later['id'])}/documents",
+        json={"document_id": upload(app, "lotto.jpg")},
+    )
+
+    captured = {}
+    original = HealthBookletService.get_variables
+
+    def capture(service, animal_id):
+        captured["variables"] = original(service, animal_id)
+        return captured["variables"]
+
+    monkeypatch.setattr(HealthBookletService, "get_variables", capture)
+
+    response = app.get(f"/animal/{animal_id}/health-booklet")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.content.startswith(b"%PDF")
+    assert response.headers["x-filename"].startswith("libretto_sanitario_")
+
+    variables = captured["variables"]
+    # Chronological order, oldest first
+    assert [v.date for v in variables.vaccines] == [
+        v.date for v in sorted(variables.vaccines, key=lambda v: v.date)
+    ]
+    assert len(variables.vaccines) == 2
+    assert variables.vaccines[0].vet == "Veterinario (Mario Rossi)"
+    assert variables.vaccines[0].batch == "L123"
+    assert variables.vaccines[1].attachments == ["lotto.jpg"]
+    assert [v.description for v in variables.visits] == ["Esito"]
+    assert [o.description for o in variables.others] == ["Antiparassitario"]
+
+
+def test_booklet_permission(app, make_animal):
+    animal_id = make_animal()
+    as_user(app, ["CHA"])
+    assert app.get(f"/animal/{animal_id}/health-booklet").status_code == 403

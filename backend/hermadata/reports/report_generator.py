@@ -803,6 +803,55 @@ class ReportCustodyVariables(ReportDefaultVariables):
     exit_date: ReportDate
 
 
+class HealthBookletAnimalVariables(AnimalVariables):
+    """The booklet is printed at any time, also for animals whose data
+    is not complete yet."""
+
+    age: NullableString
+    origin_city: NullableString
+    entry_date: NullableDate
+
+
+class HealthBookletVaccine(BaseVariables):
+    date: ReportDate
+    name: str
+    batch: NullableString
+    vet: NullableString
+    next_due_date: NullableDate
+    attachments: list[str] = []
+
+
+class HealthBookletVisit(BaseVariables):
+    date: ReportDate
+    vet: NullableString
+    description: str
+    attachments: list[str] = []
+
+
+class HealthBookletTherapy(BaseVariables):
+    start_date: ReportDate
+    end_date: NullableDate
+    description: str
+
+
+class HealthBookletOther(BaseVariables):
+    date: ReportDate
+    description: str
+    attachments: list[str] = []
+
+
+class ReportHealthBookletVariables(ReportDefaultVariables):
+    """Libretto sanitario: the animal's data, then one section per
+    category of health event, each in chronological order."""
+
+    title: str = "LIBRETTO SANITARIO"
+    animal: HealthBookletAnimalVariables
+    vaccines: list[HealthBookletVaccine] = []
+    visits: list[HealthBookletVisit] = []
+    therapies: list[HealthBookletTherapy] = []
+    others: list[HealthBookletOther] = []
+
+
 class AnimalListReportRow(AnimalListReportItem):
     @computed_field
     @property
@@ -869,6 +918,11 @@ class ReportGenerator:
         self, variables: ReportAdoptionVariables
     ) -> bytes:
         return self._build_template("adoption.jinja", variables)
+
+    def build_health_booklet(
+        self, variables: ReportHealthBookletVariables
+    ) -> bytes:
+        return self._build_template("health_booklet.jinja", variables)
 
     def build_custody_report(self, variables: ReportCustodyVariables) -> bytes:
         return self._build_template("custody.jinja", variables)
