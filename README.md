@@ -7,6 +7,8 @@
 A management application for animal shelters.  
 Built for [Rifugio Hermada](https://www.rifugiohermada.it/).
 
+[Mockup adoption plan and implementation screenshots](docs/ux/README.md)
+
 ---
 
 ## Features
