@@ -20,6 +20,7 @@ dependencies = [
     "python-multipart",
     "jinja2",
     "openpyxl",
+    "pillow>=11.3",
     "boto3 >=1, < 2",
     "pydantic >= 2.9, <3",
     "pydantic-settings >= 2.6, <3",

@@ -2,11 +2,30 @@ import { Button } from "primereact/button"
 import { Link } from "react-router-dom"
 import { useAuth } from "../contexts/AuthContext"
 
-const LoggedUserCard = () => {
+const LoggedUserCard = ({ compact = false }: { compact?: boolean }) => {
     const { logout, isAuthenticated, user, isSuperUser } = useAuth()
 
     if (!isAuthenticated) {
         return null
+    }
+
+    if (compact) {
+        return (
+            <div className="flex flex-col items-center gap-3">
+                <Link
+                    to="/profile"
+                    title={user?.username}
+                    aria-label={`Profilo di ${user?.username}`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-900 font-bold text-primary-300"
+                >
+                    {user?.username.charAt(0).toUpperCase()}
+                </Link>
+                <button type="button" aria-label="Esci" title="Esci" onClick={logout}
+                    className="p-2 text-surface-400 hover:text-white">
+                    <i className="pi pi-sign-out" aria-hidden="true" />
+                </button>
+            </div>
+        )
     }
 
     return (

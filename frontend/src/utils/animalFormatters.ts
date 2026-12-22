@@ -1,4 +1,8 @@
 import { differenceInYears, differenceInMonths, differenceInDays, parseISO } from "date-fns"
+import type { AnimalSearchResult } from "../models/animal.schema"
+
+export const chipLabel = (animal: AnimalSearchResult) =>
+    animal.chip_code || (animal.without_chip ? "Senza chip" : "Da inserire")
 
 /**
  * Calculate age from birth date

@@ -33,6 +33,7 @@ const AnimalGallery = () => {
             onSuccess: () => {
                 queryClient.invalidateQueries(["animal-images", animalId])
                 queryClient.invalidateQueries(["animal", animalIdStr])
+                queryClient.invalidateQueries(["animal-search"])
                 toastService.showSuccess("Foto profilo aggiornata")
             },
             onError: () => toastService.showError("Operazione fallita"),
@@ -45,6 +46,7 @@ const AnimalGallery = () => {
             onSuccess: () => {
                 queryClient.invalidateQueries(["animal-images", animalId])
                 queryClient.invalidateQueries(["animal", animalIdStr])
+                queryClient.invalidateQueries(["animal-search"])
                 setDeleteTarget(null)
                 toastService.showSuccess("Immagine eliminata")
             },

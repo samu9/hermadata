@@ -125,6 +125,7 @@ export type UpdateAnimalEntry = z.infer<typeof updateAnimalEntrySchema>
 
 export const animalSearchResultSchema = z.object({
     id: z.number(),
+    profile_image_id: z.number().nullish(),
     code: z.string(), //animalCodeValidator,
     name: z.string().nullable(),
     race_id: animalRaceValidator,

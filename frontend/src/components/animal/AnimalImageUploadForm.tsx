@@ -24,6 +24,7 @@ const AnimalImageUploadForm = ({ animalId, onComplete }: Props) => {
             const image = await apiService.uploadAnimalImage(animalId, file)
             await apiService.setProfileImage(animalId, image.id)
             queryClient.invalidateQueries(["animal", String(animalId)])
+            queryClient.invalidateQueries(["animal-search"])
             queryClient.invalidateQueries(["animal-images", animalId])
             toastService.showSuccess("Immagine aggiornata")
             onComplete?.()
