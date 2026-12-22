@@ -20,11 +20,15 @@ import {
     SortOrder,
 } from "primereact/datatable"
 import { Dropdown } from "primereact/dropdown"
-import { InputSwitch, InputSwitchChangeEvent } from "primereact/inputswitch"
+import { InputSwitch } from "primereact/inputswitch"
 import { MultiSelect } from "primereact/multiselect"
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
+import { Sidebar } from "primereact/sidebar"
+import { AnimalListPreview, AnimalPhoto } from "./AnimalListPreview"
+import { chipLabel } from "../../utils/animalFormatters"
+import "./AnimalList.css"
 import { useSessionStorage } from "../../hooks/useSessionStorage"
-import { useNavigate } from "react-router-dom"
+import { Link, useNavigate } from "react-router-dom"
 import { useMutation } from "react-query"
 import {
     AnimalListReportExtraField,
@@ -34,6 +38,7 @@ import {
 import {
     useAnimalSearchQuery,
     useEntryTypesQuery,
+    useRacesQuery,
     useExitTypesQuery,
     useStructuresQuery,
 } from "../../queries"
@@ -97,16 +102,29 @@ const EXIT_TYPE_BADGE: Record<string, string> = {
 }
 
 type SwitchFilterProps = {
+    compact?: boolean
     label: string
     checked: boolean
-    onChange: (e: InputSwitchChangeEvent) => void
+    onChange: (e: { value: boolean }) => void
 }
 
 const SwitchFilter = (props: SwitchFilterProps) => {
+    if (props.compact) {
+        return (
+            <button type="button" aria-pressed={props.checked}
+                onClick={() => props.onChange({ value: !props.checked })}
+                className={classNames("inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-2 text-sm font-medium", props.checked
+                    ? "bg-primary-50 text-primary-800 border-primary-200"
+                    : "bg-white text-surface-600 border-surface-200 hover:bg-surface-50")}>
+                <i className={classNames("pi text-xs", props.checked ? "pi-check" : "pi-plus")} aria-hidden="true" />
+                {props.label}
+            </button>
+        )
+    }
     return (
         <div
             className={classNames(
-                "inline-flex text-sm items-center gap-3 px-4 py-2 rounded-full transition-all border",
+                "animal-switch inline-flex text-sm items-center gap-3 px-4 py-2 rounded-full transition-all border",
                 {
                     "bg-primary-50 border-primary-200 text-primary-700":
                         props.checked,
@@ -122,7 +140,7 @@ const SwitchFilter = (props: SwitchFilterProps) => {
                 {props.label}
             </label>
             <InputSwitch
-                id={props.label}
+                inputId={props.label}
                 checked={props.checked}
                 onChange={props.onChange}
                 className="scale-75"
@@ -131,7 +149,22 @@ const SwitchFilter = (props: SwitchFilterProps) => {
     )
 }
 
-const AnimalList = () => {
+function AnimalHeader({ value, onChange }: { value: string | null, onChange: (value: string | null) => void }) {
+    const { data: races } = useRacesQuery()
+    return (
+        <span className="inline-flex items-center gap-2">
+            Animale
+            <select aria-label="Filtra per tipo" value={value ?? ""}
+                onChange={event => onChange(event.target.value || null)}
+                className="rounded border border-surface-200 bg-white p-1 text-xs font-medium text-surface-700">
+                <option value="">Tipo</option>
+                {races?.map(race => <option key={race.id} value={race.id}>{race.name}</option>)}
+            </select>
+        </span>
+    )
+}
+
+const AnimalList = ({ compact = false }: { compact?: boolean }) => {
     const mobileTableScroll = useMobileTableScroll("60rem")
     const [totalRecords, setTotalRecords] = useState(0)
     const [lazyState, setLazyState] = useSessionStorage<LazyTableState>(
@@ -171,10 +204,11 @@ const AnimalList = () => {
     }
 
     useEffect(() => {
-        if (structures.length > 0 && !queryData.structure_ids?.length) {
-            setQueryData((prev) => ({ ...prev, structure_ids: structures.map((s) => s.id) }))
-        }
-    }, [structures])
+        if (!structures.length) return
+        setQueryData(prev => prev.structure_ids?.length
+            ? prev
+            : { ...prev, structure_ids: structures.map(s => s.id) })
+    }, [structures, setQueryData])
 
     // Deleted animals are searched regardless of their presence
     const showDeleted = canBrowseDeleted && Boolean(queryData.deleted)
@@ -209,6 +243,33 @@ const AnimalList = () => {
     const exitTypesQuery = useExitTypesQuery()
     const entryTypesMap = useEntryTypesMap()
     const exitTypesMap = useExitTypesMap()
+    const showExit = Boolean(queryData.not_present || showDeleted)
+    const tableWidth = 700 + (showExit ? 125 : 0) + (showDeleted ? 100 : 0)
+    const container = useRef<HTMLDivElement>(null)
+    const [availableWidth, setAvailableWidth] = useState(0)
+    // Keep the preview in place when exit/deletion columns appear. Only the
+    // table scrolls if those extra fields don't fit beside the 300px panel.
+    const docked = availableWidth >= 700 + 300 + 16
+    const [selectedId, setSelectedId] = useState<number>()
+    const selected = animalQuery.data?.items.find(a => a.id === selectedId)
+    const closePreview = () => setSelectedId(undefined)
+    useEffect(() => {
+        if (!compact || !container.current || typeof ResizeObserver === "undefined") return
+        const observer = new ResizeObserver(([entry]) => setAvailableWidth(entry.contentRect.width))
+        observer.observe(container.current)
+        return () => observer.disconnect()
+    }, [compact])
+    useEffect(() => {
+        if (!compact || !selected) setSelectedId(undefined)
+    }, [compact, selected])
+    const preview = compact && selected && (
+        <AnimalListPreview
+            animal={selected}
+            structure={structures.find(s => s.id === selected.structure_id)?.name}
+            entry={entryTypesMap?.[selected.entry_type] ?? selected.entry_type}
+            exit={selected.exit_type ? exitTypesMap?.[selected.exit_type] ?? selected.exit_type : undefined}
+        />
+    )
 
     useEffect(() => {
         animalQuery.data && setTotalRecords(animalQuery.data.total)
@@ -305,8 +366,8 @@ const AnimalList = () => {
         setLazyState({ ...lazyState, ...event })
     }
     useEffect(() => {
-        setQueryData({
-            ...queryData,
+        setQueryData(prev => ({
+            ...prev,
             from_index: lazyState.first,
             to_index: lazyState.first + lazyState.rows,
             sort_field: lazyState.sortField,
@@ -326,11 +387,11 @@ const AnimalList = () => {
             name: (lazyState.filters["name"] as DataTableFilterMetaData).value,
             race_id: (lazyState.filters["race_id"] as DataTableFilterMetaData)
                 .value,
-        })
-    }, [lazyState])
+        }))
+    }, [lazyState, setQueryData])
     return (
         <div className="w-full space-y-4">
-            <div className="p-4 bg-white rounded-xl shadow-sm border border-surface-200 flex gap-3 flex-wrap items-center">
+            <div className={classNames("p-4 bg-white rounded-xl shadow-sm border border-surface-200 flex gap-3 flex-wrap items-center", {"animal-compact-filters": compact})}>
                 <MobileFilters
                     activeCount={panelFiltersCount}
                     className="order-last w-full flex gap-3 flex-wrap items-center"
@@ -340,6 +401,7 @@ const AnimalList = () => {
                         can(Permission.BROWSE_NOT_PRESENT_ANIMALS) && (
                             <>
                                 <SwitchFilter
+                                    compact={compact}
                                     label="Presenti"
                                     checked={queryData.present || false}
                                     onChange={(e) => {
@@ -361,6 +423,7 @@ const AnimalList = () => {
                                 />
 
                                 <SwitchFilter
+                                    compact={compact}
                                     label="Non presenti"
                                     checked={queryData.not_present || false}
                                     onChange={(e) => {
@@ -382,6 +445,7 @@ const AnimalList = () => {
                             </>
                         )}
                     <SwitchFilter
+                        compact={compact}
                         label="Cani"
                         checked={queryData.dogs || false}
                         onChange={(e) => {
@@ -400,6 +464,7 @@ const AnimalList = () => {
                         }}
                     />
                     <SwitchFilter
+                        compact={compact}
                         label="Gatti"
                         checked={queryData.cats || false}
                         onChange={(e) => {
@@ -421,6 +486,7 @@ const AnimalList = () => {
                         <>
                             <div className="hidden lg:block w-px h-8 bg-surface-200 mx-1"></div>
                             <SwitchFilter
+                                compact={compact}
                                 label="Eliminati"
                                 checked={showDeleted}
                                 onChange={(e) =>
@@ -448,10 +514,11 @@ const AnimalList = () => {
                         <>
                             <div className="hidden lg:block w-px h-8 bg-surface-200 mx-1"></div>
                             <div className="flex items-center gap-2">
-                                <label className="text-sm font-medium text-surface-600 whitespace-nowrap">
+                                <label className={compact ? "sr-only" : "text-sm font-medium text-surface-600 whitespace-nowrap"}>
                                     Struttura:
                                 </label>
                                 <MultiSelect
+                                    aria-label="Struttura"
                                     value={queryData.structure_ids ?? []}
                                     options={structures}
                                     optionLabel="name"
@@ -460,9 +527,9 @@ const AnimalList = () => {
                                         setQueryData((prev) => ({ ...prev, structure_ids: e.value }))
                                     }
                                     placeholder="Tutte le strutture"
-                                    maxSelectedLabels={2}
-                                    selectedItemsLabel="{0} selezionate"
-                                    className="text-sm border border-surface-200 rounded-lg"
+                                    maxSelectedLabels={compact ? 1 : 2}
+                                    selectedItemsLabel={compact ? "{0} strutture" : "{0} selezionate"}
+                                    className={classNames("text-sm border border-surface-200 rounded-lg", compact && "max-w-[10rem]")}
                                     pt={{
                                         root: {
                                             className:
@@ -494,6 +561,15 @@ const AnimalList = () => {
                         </>
                     )}
                 </MobileFilters>
+                {compact && (
+                    <button type="button" aria-expanded={!!selected}
+                        disabled={!animalQuery.data?.items.length}
+                        className="rounded-lg border border-surface-300 px-3 py-2 text-sm disabled:opacity-50"
+                        onClick={() => setSelectedId(selected ? undefined : animalQuery.data?.items[0]?.id)}>
+                        <i className="pi pi-eye mr-2" aria-hidden="true" />
+                        Anteprima
+                    </button>
+                )}
                 {!showDeleted && (
                     <div
                         role="group"
@@ -568,19 +644,28 @@ const AnimalList = () => {
                 </div>
             </Dialog>
 
+            <div ref={container} className={compact ? "flex gap-4 items-start min-w-0" : undefined}
+                onKeyDown={event => {
+                    if (event.key === "Escape" && docked && selected) closePreview()
+                }}>
             <div
-                className={`bg-white rounded-xl shadow-sm border border-surface-200 overflow-hidden ${MOBILE_FULL_BLEED_CARD}`}
+                className={`bg-white rounded-xl shadow-sm border border-surface-200 overflow-hidden ${compact ? "min-w-0 flex-1 animal-compact" : MOBILE_FULL_BLEED_CARD}`}
             >
                 <DataTable
                     className="w-full"
-                    {...mobileTableScroll}
+                    {...(compact ? { tableStyle: { minWidth: tableWidth } } : mobileTableScroll)}
                     filters={lazyState.filters}
                     value={animalQuery.data?.items}
                     selectionMode="single"
-                    onSelectionChange={(e) => navigate(e.value.id.toString())}
+                    selection={compact ? selected ?? null : undefined}
+                    onSelectionChange={(e) => {
+                        if (compact) setSelectedId(e.value?.id)
+                        else if (e.value) navigate(e.value.id.toString())
+                    }}
+                    onRowDoubleClick={compact ? e => navigate(String(e.data.id)) : undefined}
                     paginator
                     first={lazyState.first}
-                    dataKey="code"
+                    dataKey={compact ? "id" : "code"}
                     rows={lazyState.rows}
                     rowsPerPageOptions={[5, 10, 25, 50]}
                     onFilter={onFilter}
@@ -611,6 +696,7 @@ const AnimalList = () => {
                     }}
                 >
                     <Column
+                        hidden={compact}
                         header="Tipo"
                         body={(animal: AnimalSearchResult) => (
                             <div className="flex justify-center">
@@ -631,12 +717,37 @@ const AnimalList = () => {
                     />
                     <Column
                         field="name"
-                        header="Nome"
+                        header={compact ? (
+                            <AnimalHeader
+                                value={(lazyState.filters.race_id as DataTableFilterMetaData).value}
+                                onChange={value => setLazyState(prev => ({
+                                    ...prev, first: 0, page: 0,
+                                    filters: {
+                                        ...prev.filters,
+                                        race_id: { matchMode: FilterMatchMode.EQUALS, value },
+                                    },
+                                }))}
+                            />
+                        ) : "Nome"}
                         filter
                         showFilterMatchModes={false}
                         filterElement={textFilterTemplate}
                         filterField="name"
-                        body={(animal: AnimalSearchResult) => (
+                        body={(animal: AnimalSearchResult) => compact ? (
+                            <div className="flex items-center gap-2.5">
+                                <div className="shrink-0"><AnimalPhoto animal={animal} /></div>
+                                <div>
+                                    <Link to={String(animal.id)} onClick={e => e.stopPropagation()}
+                                        className="font-semibold text-surface-900 hover:underline">
+                                        {animal.name || animal.code}
+                                    </Link>
+                                    <span className="ml-1.5 text-xs text-surface-600">
+                                        {animal.race_id === "G" ? "Gatto" : "Cane"}
+                                    </span>
+                                    {animal.name && <span className="block whitespace-nowrap text-xs text-surface-600">{animal.code}</span>}
+                                </div>
+                            </div>
+                        ) : (
                             <span className="font-medium text-surface-900">
                                 {animal.name}
                             </span>
@@ -651,6 +762,7 @@ const AnimalList = () => {
                         header="Chip"
                         className="font-mono text-sm"
                         body={(animal: AnimalSearchResult) =>
+                            compact ? <span className="whitespace-nowrap">{chipLabel(animal)}</span> :
                             animal.without_chip && !animal.chip_code ? (
                                 <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-700">
                                     Senza chip
@@ -680,7 +792,7 @@ const AnimalList = () => {
                         sortable
                         sortField="entry_city"
                     />
-                    <Column
+                    {!compact && <Column
                         body={(animal: AnimalSearchResult) =>
                             animal.entry_date &&
                             format(animal.entry_date, "dd/MM/y")
@@ -688,8 +800,10 @@ const AnimalList = () => {
                         sortable
                         sortField="entry_date"
                         header="Data ingresso"
-                    />
+                    />}
                     <Column
+                        sortable={compact}
+                        sortField={compact ? "entry_date" : undefined}
                         filter
                         showFilterMatchModes={false}
                         filterElement={(templateOptions) =>
@@ -699,17 +813,22 @@ const AnimalList = () => {
                             )
                         }
                         filterField="entry_type"
-                        body={(animal: AnimalSearchResult) => (
+                        body={(animal: AnimalSearchResult) => compact ? (
+                            <>
+                                <span className="whitespace-nowrap">{animal.entry_date ? format(animal.entry_date, "dd/MM/yyyy") : "Da completare"}</span>
+                                <span className="block text-xs text-surface-600">{entryTypesMap?.[animal.entry_type] ?? animal.entry_type}</span>
+                            </>
+                        ) : (
                             <span
                                 className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${ENTRY_TYPE_BADGE[animal.entry_type] ?? "bg-surface-100 text-surface-800"}`}
                             >
                                 {entryTypesMap?.[animal.entry_type]}
                             </span>
                         )}
-                        header="Tipo ingresso"
+                        header={compact ? "Ingresso" : "Tipo ingresso"}
                     />
 
-                    {(queryData.not_present || showDeleted) && (
+                    {showExit && !compact && (
                         <Column
                             body={(animal: AnimalSearchResult) =>
                                 animal.exit_date &&
@@ -718,7 +837,7 @@ const AnimalList = () => {
                             header="Data uscita"
                         />
                     )}
-                    {(queryData.not_present || showDeleted) && (
+                    {showExit && (
                         <Column
                             filter
                             showFilterMatchModes={false}
@@ -729,7 +848,12 @@ const AnimalList = () => {
                                 )
                             }
                             filterField="exit_type"
-                            body={(animal: AnimalSearchResult) =>
+                            body={(animal: AnimalSearchResult) => compact ? (
+                                <>
+                                    <span className="whitespace-nowrap">{animal.exit_date ? format(animal.exit_date, "dd/MM/yyyy") : "—"}</span>
+                                    {animal.exit_type && <span className="block text-xs text-surface-600">{exitTypesMap?.[animal.exit_type] ?? animal.exit_type}</span>}
+                                </>
+                            ) :
                                 animal.exit_type && (
                                     <span
                                         className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${EXIT_TYPE_BADGE[animal.exit_type] ?? "bg-surface-100 text-surface-800"}`}
@@ -738,7 +862,7 @@ const AnimalList = () => {
                                     </span>
                                 )
                             }
-                            header="Tipo uscita"
+                            header={compact ? "Uscita" : "Tipo uscita"}
                         />
                     )}
                     {showDeleted && (
@@ -755,7 +879,12 @@ const AnimalList = () => {
                     )}
                     <Column
                         header="Stato"
-                        body={(animal: AnimalSearchResult) => (
+                        body={(animal: AnimalSearchResult) => compact ? (
+                            <span className={classNames("inline-block whitespace-nowrap rounded-full px-2 py-1 text-xs font-medium",
+                                animal.healthcare_stage ? "bg-amber-100 text-amber-900" : "bg-green-100 text-green-800")}>
+                                {animal.healthcare_stage ? "Sanitario" : "Rifugio"}
+                            </span>
+                        ) : (
                             <div className="flex justify-center">
                                 <Tooltip target={`.stato-icon-${animal.id}`} />
                                 <FontAwesomeIcon
@@ -777,6 +906,21 @@ const AnimalList = () => {
                         className="w-16 text-center"
                     />
                 </DataTable>
+            </div>
+            {preview && (docked ? (
+                <aside aria-label="Anteprima animale" className="sticky top-3 w-[300px] shrink-0 rounded-xl border border-surface-200 bg-white p-4 shadow-sm">
+                    <button aria-label="Chiudi pannello" onClick={closePreview}
+                        className="absolute top-5 right-5 w-8 h-8 rounded-full bg-white text-surface-800 shadow">
+                        <i className="pi pi-times" aria-hidden="true" />
+                    </button>
+                    {preview}
+                </aside>
+            ) : (
+                <Sidebar visible position="right" onHide={closePreview}
+                    header="Anteprima animale" style={{ width: "min(360px, 100vw)" }}>
+                    {preview}
+                </Sidebar>
+            ))}
             </div>
         </div>
     )

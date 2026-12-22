@@ -1,8 +1,12 @@
 import { NavLink } from "react-router-dom"
+import { useIsMobile } from "../../hooks/useMediaQuery"
+import { useSessionStorage } from "../../hooks/useSessionStorage"
 import LoggedUserCard from "../LoggedUserCard"
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome"
 import { IconProp } from "@fortawesome/fontawesome-svg-core"
 import {
+    faAnglesLeft,
+    faAnglesRight,
     faDatabase,
     faDog,
     faListDots,
@@ -18,12 +22,13 @@ import { classNames } from "primereact/utils"
 import { faXmark } from "@fortawesome/free-solid-svg-icons"
 type MenuElementProps = {
     to: string
-    label: string | React.ReactNode
+    label: string
     icon?: IconProp
 }
 const MenuElement = (props: MenuElementProps) => (
     <NavLink
         to={props.to}
+        title={props.label}
         className={({ isActive }) =>
             classNames(
                 "flex items-center gap-3 px-3 py-2.5 rounded-lg transition-all duration-200 group",
@@ -49,7 +54,7 @@ const MenuElement = (props: MenuElementProps) => (
                         icon={props.icon}
                     />
                 )}
-                <span className="font-medium text-sm">{props.label}</span>
+                <span className="font-medium text-sm group-[.rail]/menu:sr-only">{props.label}</span>
             </>
         )}
     </NavLink>
@@ -64,11 +69,16 @@ type Props = {
 const SideMenu = ({ isOpen = false, onClose }: Props) => {
     const { can } = useAuth()
     const { canAccessSuperUserFeatures } = usePermissions()
+    const mobile = useIsMobile()
+    const [collapsed, setCollapsed] = useSessionStorage("navigation:collapsed", false)
+    const rail = !mobile && collapsed
+    const toggleLabel = rail ? "Espandi menu" : "Comprimi menu"
 
     return (
         <div
             className={classNames(
-                "h-screen w-72 bg-surface-900 flex flex-col border-r border-surface-800 shadow-xl",
+                "group/menu h-screen shrink-0 bg-surface-900 flex flex-col border-r border-surface-800 shadow-xl",
+                rail ? "rail w-[72px]" : "w-72",
                 // Mobile: fixed slide-in drawer. Desktop: static, always visible.
                 "fixed inset-y-0 left-0 z-40 transition-transform duration-300 lg:static lg:translate-x-0 lg:z-20",
                 {
@@ -77,11 +87,21 @@ const SideMenu = ({ isOpen = false, onClose }: Props) => {
                 }
             )}
         >
-            <div className="flex items-center gap-3 px-6 py-6 mb-2">
+            <div className={classNames("flex items-center gap-3 py-5 mb-2", rail ? "flex-col" : "px-5")}>
                 <img src={logo} className="w-8 h-8" alt="Logo" />
-                <div className="font-bold text-xl text-white tracking-tight">
+                <div className={rail ? "sr-only" : "font-bold text-xl text-white tracking-tight"}>
                     Hermadata
                 </div>
+                <button
+                    type="button"
+                    aria-label={toggleLabel}
+                    title={toggleLabel}
+                    aria-expanded={!rail}
+                    onClick={() => setCollapsed(previous => !previous)}
+                    className={classNames("hidden lg:block p-2 rounded-lg text-surface-300 hover:bg-surface-800 hover:text-white", !rail && "ml-auto")}
+                >
+                    <FontAwesomeIcon icon={rail ? faAnglesRight : faAnglesLeft} />
+                </button>
                 <button
                     onClick={onClose}
                     aria-label="Chiudi menu"
@@ -91,8 +111,8 @@ const SideMenu = ({ isOpen = false, onClose }: Props) => {
                 </button>
             </div>
 
-            <div className="flex-1 overflow-y-auto px-4 space-y-1 custom-scrollbar">
-                <div className="text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2 mt-2 px-3">
+            <div className={classNames("flex-1 overflow-y-auto space-y-1 custom-scrollbar", rail ? "px-3 [&_a]:justify-center" : "px-4")}>
+                <div className={rail ? "sr-only" : "text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2 mt-2 px-3"}>
                     Menu
                 </div>
 
@@ -126,7 +146,7 @@ const SideMenu = ({ isOpen = false, onClose }: Props) => {
 
                 {canAccessSuperUserFeatures() && (
                     <>
-                        <div className="text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2 mt-6 px-3">
+                        <div className={rail ? "sr-only" : "text-xs font-semibold text-surface-500 uppercase tracking-wider mb-2 mt-6 px-3"}>
                             Amministrazione
                         </div>
                         <MenuElement
@@ -139,7 +159,7 @@ const SideMenu = ({ isOpen = false, onClose }: Props) => {
             </div>
 
             <div className="p-4 border-t border-surface-800 bg-surface-900">
-                <LoggedUserCard />
+                <LoggedUserCard compact={rail} />
             </div>
         </div>
     )

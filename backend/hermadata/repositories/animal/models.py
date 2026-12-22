@@ -347,6 +347,7 @@ class AnimalSearchResult(BaseModel):
     without_chip: bool = False
     structure_id: int
     deleted_at: datetime | None = None
+    profile_image_id: int | None = None
 
 
 AnimalSearchResultQuery = namedtuple(

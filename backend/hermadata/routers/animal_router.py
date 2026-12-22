@@ -73,6 +73,7 @@ from hermadata.repositories.document_repository import SQLDocumentRepository
 from hermadata.services.animal_service import AnimalService
 from hermadata.services.user_service import TokenData
 from hermadata.storage.base import StorageInterface
+from hermadata.thumbnails import make_thumbnail
 
 router = APIRouter(prefix="/animal")
 
@@ -803,6 +804,7 @@ def serve_animal_image(
     image_id: int,
     repo: Annotated[SQLAnimalRepository, Depends(get_animal_repository)],
     storage: Annotated[StorageInterface, Depends(get_image_storage)],
+    thumbnail: bool = False,
 ):
     try:
         image = repo.get_image(animal_id, image_id)
@@ -811,6 +813,15 @@ def serve_animal_image(
     data = storage.retrieve_file(image.key)
     if data is None:
         raise HTTPException(status_code=404, detail="Image data not found")
+    if thumbnail:
+        try:
+            return Response(
+                content=make_thumbnail(data),
+                media_type="image/jpeg",
+                headers={"Cache-Control": "private, max-age=86400"},
+            )
+        except ValueError as exc:
+            raise HTTPException(422, "Thumbnail unavailable") from exc
     return Response(
         content=data,
         media_type=image.mimetype,

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { renderWithProviders, setupAuthenticatedUser, clearAuthState } from '../utils'
 import LoggedUserCard from '../../components/LoggedUserCard'
 import SideMenu from '../../components/layout/SideMenu'
@@ -71,6 +71,18 @@ describe('SideMenu', () => {
   afterEach(() => {
     clearAuthState()
     vi.restoreAllMocks()
+  })
+
+  it('keeps links accessible in the rail and remembers the toggle on remount', async () => {
+    setupAuthenticatedUser(false, [])
+    const first = renderWithProviders(<SideMenu />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Comprimi menu' }))
+    expect(screen.getByRole('link', { name: 'Animali' })).toHaveAttribute('href', '/animal')
+    expect(await screen.findByRole('link', { name: /Profilo di/ })).toHaveAttribute('href', '/profile')
+    first.unmount()
+    renderWithProviders(<SideMenu />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Espandi menu' }))
+    expect(screen.getByRole('button', { name: 'Comprimi menu' })).toBeVisible()
   })
 
   it('renders the Hermadata logo text', async () => {

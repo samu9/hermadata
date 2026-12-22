@@ -557,6 +557,15 @@ class SQLAnimalRepository(SQLBaseRepository):
                 AnimalEntry.without_chip,
                 Animal.structure_id,
                 Animal.deleted_at,
+                select(AnimalImage.id)
+                .where(
+                    AnimalImage.animal_id == Animal.id,
+                    AnimalImage.is_profile.is_(True),
+                )
+                .order_by(AnimalImage.id.desc())
+                .limit(1)
+                .scalar_subquery()
+                .label("profile_image_id"),
             )
             .select_from(Animal)
             .join(

@@ -7,6 +7,7 @@ import NewAnimalForm from "./NewAnimalEntryForm"
 import { Toast } from "primereact/toast"
 
 type Props = {
+    inline?: boolean
     // first entry must also specify race
     animalId?: string
 }
@@ -26,7 +27,7 @@ const NewEntry = (props: Props) => {
 
     return (
         <div>
-            <div className="fixed bottom-8 right-8 z-50">
+            <div className={props.inline ? undefined : "fixed bottom-8 right-8 z-50"}>
                 <Button
                     className="shadow-xl !bg-primary-600 !border-primary-600 hover:!bg-primary-700 !rounded-full px-6 py-3 gap-2 font-semibold tracking-wide transition-all hover:scale-105"
                     onClick={(e) => op.current && op.current.toggle(e)}
