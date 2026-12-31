@@ -1,11 +1,11 @@
 from datetime import date, datetime, timedelta
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import or_, select, update
 from sqlalchemy.exc import NoResultFound
 
 from hermadata.constants import AnimalEvent, ReminderUnit
-from hermadata.database.models import Animal, AnimalLog, Therapy
+from hermadata.database.models import Animal, AnimalLog, Document, Therapy, Vet
 from hermadata.repositories import SQLBaseRepository
 
 
@@ -63,6 +63,7 @@ def _next_due_date(start: date, value: int, unit: ReminderUnit) -> date:
 
 
 class TherapyCreate(BaseModel):
+    vet_id: int | None = None
     start_date: date
     end_date: date | None = None
     description: str
@@ -71,10 +72,45 @@ class TherapyCreate(BaseModel):
     user_id: int | None = None
 
 
+class TherapyUpdate(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
+
+    vet_id: int | None = None
+    start_date: date
+    end_date: date | None
+    description: str = Field(min_length=5)
+    reminder_value: int | None = Field(ge=1, le=999)
+    reminder_unit: ReminderUnit | None
+    prescription_document_id: int | None = None
+    transport_document_id: int | None = None
+
+    @model_validator(mode="after")
+    def validate_details(self):
+        if self.end_date and self.end_date < self.start_date:
+            raise ValueError("La data di fine precede la data di inizio")
+        if (self.reminder_value is None) != (self.reminder_unit is None):
+            raise ValueError("Specificare valore e unità del reminder")
+        return self
+
+
+class InvalidVet(ValueError):
+    pass
+
+
+class TherapyVet(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    business_name: str
+    name: str | None
+    surname: str | None
+
+
 class TherapyRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    vet: TherapyVet | None
     animal_id: int
     start_date: date
     end_date: date | None = None
@@ -87,7 +123,16 @@ class TherapyRead(BaseModel):
 
 
 class SQLTherapyRepository(SQLBaseRepository):
+    def _get_vet(self, vet_id: int | None) -> Vet | None:
+        if vet_id is None:
+            return None
+        vet = self.session.get(Vet, vet_id)
+        if vet is None:
+            raise InvalidVet("Veterinario non trovato")
+        return vet
+
     def create(self, animal_id: int, data: TherapyCreate) -> TherapyRead:
+        vet = self._get_vet(data.vet_id)
         log = AnimalLog(
             animal_id=animal_id,
             event=AnimalEvent.therapy.value,
@@ -98,6 +143,7 @@ class SQLTherapyRepository(SQLBaseRepository):
         self.session.flush()
 
         therapy = Therapy(
+            vet=vet,
             animal_id=animal_id,
             start_date=data.start_date,
             end_date=data.end_date,
@@ -109,6 +155,29 @@ class SQLTherapyRepository(SQLBaseRepository):
         self.session.add(therapy)
         self.session.flush()
 
+        return TherapyRead.model_validate(therapy)
+
+    def update_therapy(
+        self, animal_id: int, therapy_id: int, data: TherapyUpdate
+    ) -> TherapyRead:
+        therapy = self.session.execute(
+            select(Therapy).where(
+                Therapy.id == therapy_id,
+                Therapy.animal_id == animal_id,
+                Therapy.deleted_at.is_(None),
+            )
+        ).scalar_one()
+        for doc_id in (data.prescription_document_id, data.transport_document_id):
+            if doc_id is not None and self.session.get(Document, doc_id) is None:
+                raise ValueError("Documento non trovato")
+
+        # Omitted attachments stay linked. Explicit null detaches a document.
+        if "vet_id" in data.model_fields_set:
+            therapy.vet = self._get_vet(data.vet_id)
+        fields = data.model_dump(exclude_unset=True, exclude={"vet_id"})
+        for field, value in fields.items():
+            setattr(therapy, field, value)
+        self.session.flush()
         return TherapyRead.model_validate(therapy)
 
     def attach_document(
@@ -203,7 +272,7 @@ class SQLTherapyRepository(SQLBaseRepository):
                 therapy.reminder_value,
                 ReminderUnit(therapy.reminder_unit),
             )
-            if next_due <= cutoff:
+            if next_due <= cutoff and (not therapy.end_date or next_due <= therapy.end_date):
                 results.append(
                     TherapyReminder(
                         therapy_id=therapy.id,

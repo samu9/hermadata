@@ -90,7 +90,7 @@ import {
 } from "../models/user.schema"
 import { PaginationQuery } from "../models/pagination.schema"
 import { Structure } from "../models/structure.schema"
-import { NewTherapy, Therapy, TherapyReminder } from "../models/therapy.schema"
+import { NewTherapy, Therapy, TherapyReminder, TherapyUpdate } from "../models/therapy.schema"
 import { ExitTypeOption } from "../utils/exitTypes"
 
 const DEFAULT_ERROR_MESSAGE = "Qualcosa è andato storto, riprova più tardi"
@@ -951,6 +951,10 @@ class ApiService {
 
     createTherapy(animalId: number, data: NewTherapy): Promise<Therapy> {
         return this.post<Therapy>(ApiEndpoints.therapy.create(animalId), data)
+    }
+
+    updateTherapy(animalId: number, therapyId: number, data: TherapyUpdate): Promise<Therapy> {
+        return this.put<Therapy>(ApiEndpoints.therapy.update(animalId, therapyId), data)
     }
 
     endTherapy(animalId: number, therapyId: number): Promise<Therapy> {

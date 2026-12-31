@@ -1,7 +1,7 @@
 from datetime import date
 
 from pydantic import BaseModel, constr
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, or_, select
 
 from hermadata.database.models import Vet, VetServiceRecord
 from hermadata.models import PaginationResult, SearchQuery
@@ -19,6 +19,7 @@ class VetModel(BaseModel):
 
 
 class SearchVetQuery(SearchQuery):
+    term: str | None = None
     fiscal_code: str | None = None
     business_name: str | None = None
 
@@ -41,23 +42,27 @@ class SQLVetRepository(SQLBaseRepository):
 
         return VetModel(**dump, id=adopter_id)
 
-    def search(self, query: SearchVetQuery) -> list[VetModel]:
+    def search(self, query: SearchVetQuery) -> PaginationResult[VetModel]:
         where = []
         if query.fiscal_code is not None:
             where.append(Vet.fiscal_code.like(f"{query.fiscal_code}%"))
 
-        total = self.session.execute(
-            select(func.count("*")).select_from(Vet).where(*where)
-        ).scalar_one()
-        result = (
-            self.session.execute(select(Vet).where(*where)).scalars().all()
+        for word in (query.term or "").split():
+            where.append(or_(*(
+                column.icontains(word, autoescape=True)
+                for column in (Vet.business_name, Vet.name, Vet.surname, Vet.fiscal_code)
+            )))
+
+        total = self.session.scalar(select(func.count()).select_from(Vet).where(*where))
+        stmt = select(Vet).where(*where).order_by(Vet.business_name, Vet.id)
+        start = query.from_index or 0
+        if query.to_index is not None:
+            stmt = stmt.limit(max(0, query.to_index - start))
+        result = self.session.scalars(stmt.offset(start))
+        return PaginationResult(
+            items=[VetModel.model_validate(v, from_attributes=True) for v in result],
+            total=total,
         )
-
-        adopters = [
-            VetModel.model_validate(r, from_attributes=True) for r in result
-        ]
-
-        return PaginationResult(items=adopters, total=total)
 
     def add_vet_service_record(self, vet_id: int, data: AddMedicalRecordModel):
         record = VetServiceRecord(**data.model_dump(), vet_id=vet_id)
