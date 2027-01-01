@@ -4,8 +4,8 @@ import ApiService, { AnimalStatsParams } from "./services/api"
 import { AdopterSearch } from "./models/adopter.schema"
 import { AnimalSearchQuery } from "./models/animal.schema"
 import { UserPermissionOverride } from "./models/permission.schema"
-import { NewTherapy } from "./models/therapy.schema"
 import { HealthActivityFilters, HealthActivityWrite, HealthCategory } from "./models/healthActivity.schema"
+import { NewTherapy, TherapyUpdate } from "./models/therapy.schema"
 import { VetSearch } from "./models/vet.schema"
 
 export const useAnimalSearchQuery = (queryData: AnimalSearchQuery) =>
@@ -293,6 +293,20 @@ export const useTherapyRemindersQuery = (
         () => apiService.getTherapyReminders(structureIds, days),
         { enabled: structureIds.length > 0, staleTime: 0 },
     )
+
+export const useUpdateTherapyMutation = (animalId: number) => {
+    const queryClient = useQueryClient()
+    return useMutation(
+        ({ id, data }: { id: number; data: TherapyUpdate }) =>
+            apiService.updateTherapy(animalId, id, data),
+        {
+            onSuccess: () => {
+                queryClient.invalidateQueries(["therapies", animalId])
+                queryClient.invalidateQueries(["therapy-reminders"])
+            },
+        },
+    )
+}
 
 export const useEndTherapyMutation = (animalId: number) => {
     const queryClient = useQueryClient()

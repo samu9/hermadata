@@ -13,6 +13,12 @@ export const reminderUnitLabels: Record<ReminderUnit, string> = {
 export const therapySchema = z.object({
     id: z.number(),
     animal_id: z.number(),
+    vet: z.object({
+        id: z.number(),
+        business_name: z.string(),
+        name: z.string().nullish(),
+        surname: z.string().nullish(),
+    }).nullable(),
     start_date: z.string(),
     end_date: z.string().nullable(),
     description: z.string(),
@@ -38,29 +44,50 @@ export const therapyReminderSchema = z.object({
 
 export type TherapyReminder = z.infer<typeof therapyReminderSchema>
 
-export const newTherapySchema = z
-    .object({
-        start_date: z.string().min(1, "Data inizio obbligatoria"),
-        end_date: z.string().nullable().optional(),
-        description: z
-            .string()
-            .trim()
-            .min(5, "La descrizione deve contenere almeno 5 caratteri"),
-        reminder_value: z.number().int().positive().nullable().optional(),
-        reminder_unit: reminderUnitSchema.nullable().optional(),
-    })
-    .superRefine((data, ctx) => {
-        if (data.end_date) {
-            const today = new Date()
-            today.setHours(0, 0, 0, 0)
-            if (new Date(data.end_date) < today) {
-                ctx.addIssue({
-                    code: z.ZodIssueCode.custom,
-                    path: ["end_date"],
-                    message: "La data di fine deve essere nel futuro",
-                })
-            }
+const therapyFields = z.object({
+    vet_id: z.number().int().positive().nullable().optional(),
+    start_date: z.string().min(1, "Data inizio obbligatoria"),
+    end_date: z.string().nullable().optional(),
+    description: z
+        .string()
+        .trim()
+        .min(5, "La descrizione deve contenere almeno 5 caratteri"),
+    reminder_value: z.number().int().positive().nullable().optional(),
+    reminder_unit: reminderUnitSchema.nullable().optional(),
+})
+
+export const editTherapySchema = therapyFields.superRefine((data, ctx) => {
+    if (data.end_date && data.end_date < data.start_date) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["end_date"],
+            message: "La data di fine precede la data di inizio",
+        })
+    }
+    if ((data.reminder_value == null) !== (data.reminder_unit == null)) {
+        ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["reminder_value"],
+            message: "Specificare valore e unità oppure cancellare entrambi",
+        })
+    }
+})
+
+export const newTherapySchema = therapyFields.superRefine((data, ctx) => {
+    if (data.end_date) {
+        const today = new Date()
+        today.setHours(0, 0, 0, 0)
+        if (new Date(data.end_date) < today) {
+            ctx.addIssue({
+                code: z.ZodIssueCode.custom,
+                path: ["end_date"],
+                message: "La data di fine deve essere nel futuro",
+            })
         }
-    })
+    }
+})
 
 export type NewTherapy = z.infer<typeof newTherapySchema>
+
+export type TherapyUpdate = NewTherapy &
+    Partial<Pick<Therapy, "prescription_document_id" | "transport_document_id">>

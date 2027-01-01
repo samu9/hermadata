@@ -112,6 +112,8 @@ const ApiEndpoints = {
     therapy: {
         list: (animalId: number) => `/animal/${animalId}/therapies`,
         create: (animalId: number) => `/animal/${animalId}/therapies`,
+        update: (animalId: number, therapyId: number) =>
+            `/animal/${animalId}/therapies/${therapyId}`,
         delete: (animalId: number, therapyId: number) =>
             `/animal/${animalId}/therapies/${therapyId}`,
         end: (animalId: number, therapyId: number) =>

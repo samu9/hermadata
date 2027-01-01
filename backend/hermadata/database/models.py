@@ -715,6 +715,9 @@ class MedicalActivityRecord(Base):
 class Therapy(Base):
     __tablename__ = "therapy"
 
+    vet_id: Mapped[int | None] = mapped_column(ForeignKey("vet.id"))
+    vet: Mapped[Vet | None] = relationship(lazy="joined")
+
     id: Mapped[int] = mapped_column(primary_key=True)
     animal_id: Mapped[int] = mapped_column(ForeignKey("animal.id"))
     start_date: Mapped[date] = mapped_column(Date(), nullable=False)

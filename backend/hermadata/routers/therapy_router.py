@@ -4,12 +4,16 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
 from sqlalchemy.exc import NoResultFound
 
+from hermadata.constants import Permission
+from hermadata.permissions import check_permission
 from hermadata.initializations import get_current_user, get_therapy_repository
 from hermadata.repositories.therapy_repository import (
+    InvalidVet,
     SQLTherapyRepository,
     TherapyCreate,
     TherapyRead,
     TherapyReminder,
+    TherapyUpdate,
 )
 from hermadata.services.user_service import TokenData
 
@@ -40,7 +44,12 @@ def create_therapy(
     current_user: Annotated[TokenData, Depends(get_current_user)],
 ):
     data.user_id = current_user.user_id
-    return repo.create(animal_id=animal_id, data=data)
+    if data.vet_id is not None and not check_permission(current_user, Permission.BROWSE_VETS):
+        raise HTTPException(403, "Accesso ai veterinari non consentito")
+    try:
+        return repo.create(animal_id=animal_id, data=data)
+    except InvalidVet as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("", response_model=list[TherapyRead])
@@ -70,6 +79,26 @@ def attach_document(
         )
     except (NoResultFound, ValueError) as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.put("/{therapy_id}", response_model=TherapyRead)
+def update_therapy(
+    animal_id: int,
+    therapy_id: int,
+    data: TherapyUpdate,
+    repo: Annotated[SQLTherapyRepository, Depends(get_therapy_repository)],
+    current_user: Annotated[TokenData, Depends(get_current_user)],
+):
+    if "vet_id" in data.model_fields_set and not check_permission(
+        current_user, Permission.BROWSE_VETS
+    ):
+        raise HTTPException(403, "Accesso ai veterinari non consentito")
+    try:
+        return repo.update_therapy(animal_id, therapy_id, data)
+    except NoResultFound as exc:
+        raise HTTPException(404, "Terapia non trovata") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.delete("/{therapy_id}", status_code=204)
