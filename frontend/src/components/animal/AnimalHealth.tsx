@@ -18,12 +18,16 @@ import {
     addYears,
     differenceInDays,
     format,
+    parseISO,
 } from "date-fns"
 import { it } from "date-fns/locale"
+import { AutoComplete } from "primereact/autocomplete"
+import { Permission } from "../../constants"
 import { Button } from "primereact/button"
 import { Calendar } from "primereact/calendar"
 import { Card } from "primereact/card"
 import { ConfirmDialog, confirmDialog } from "primereact/confirmdialog"
+import { Dialog } from "primereact/dialog"
 import { Divider } from "primereact/divider"
 import { Dropdown } from "primereact/dropdown"
 import { InputNumber } from "primereact/inputnumber"
@@ -32,6 +36,8 @@ import { classNames } from "primereact/utils"
 import { toastService } from "../../services/toast"
 import {
     NewTherapy,
+    TherapyUpdate,
+    editTherapySchema,
     newTherapySchema,
     ReminderUnit,
     reminderUnitLabels,
@@ -40,6 +46,7 @@ import {
 import { apiService } from "../../main"
 import {
     useCreateTherapyMutation,
+    useUpdateTherapyMutation,
     useDeleteTherapyMutation,
     useEndTherapyMutation,
     useTherapiesQuery,
@@ -53,34 +60,122 @@ const REMINDER_UNIT_OPTIONS: { label: string; value: ReminderUnit }[] = [
     { label: "anni", value: "year" },
 ]
 
+type TherapyVet = NonNullable<Therapy["vet"]>
+
+const vetLabel = (vet: TherapyVet) => {
+    const name = [vet.name, vet.surname].filter(Boolean).join(" ")
+    return [...new Set([name, vet.business_name].filter(Boolean))].join(" · ")
+}
+
+const VetPicker = ({ value, onChange }: {
+    value: TherapyVet | null
+    onChange: (vet: TherapyVet | null) => void
+}) => {
+    const [query, setQuery] = useState("")
+    const [suggestions, setSuggestions] = useState<TherapyVet[]>([])
+    const request = useRef(0)
+
+    const search = async (term: string) => {
+        const id = ++request.current
+        try {
+            const result = await apiService.searchVet({ term, to_index: 10 })
+            if (id === request.current) setSuggestions(result.items)
+        } catch {
+            if (id === request.current) setSuggestions([])
+        }
+    }
+
+    return (
+        <div className="flex flex-col gap-1">
+            <label htmlFor="therapy-vet" className="text-sm font-medium">
+                Veterinario (facoltativo)
+            </label>
+            {value ? (
+                <div className="flex items-center justify-between gap-2">
+                    <span>{vetLabel(value)}</span>
+                    <Button type="button" text size="small" icon="pi pi-times"
+                        label="Rimuovi veterinario" onClick={() => onChange(null)} />
+                </div>
+            ) : (
+                <AutoComplete
+                    inputId="therapy-vet"
+                    inputClassName="w-full"
+                    placeholder="Cerca per nome, clinica o codice fiscale"
+                    value={query}
+                    suggestions={suggestions}
+                    completeMethod={({ query }) => search(query.trim())}
+                    itemTemplate={vetLabel}
+                    emptyMessage="Nessun veterinario trovato"
+                    showEmptyMessage
+                    onChange={({ value }) => {
+                        request.current++
+                        if (typeof value === "string") setQuery(value)
+                        else {
+                            setQuery("")
+                            setSuggestions([])
+                            onChange(value)
+                        }
+                    }}
+                />
+            )}
+        </div>
+    )
+}
+
 const TherapyForm = ({
     animalId,
     onSuccess,
+    therapy,
 }: {
     animalId: number
+    therapy?: Therapy
     onSuccess: () => void
 }) => {
-    const mutation = useCreateTherapyMutation(animalId)
+    const { can } = useAuth()
+    const [vet, setVet] = useState(therapy?.vet ?? null)
+    const create = useCreateTherapyMutation(animalId)
+    const update = useUpdateTherapyMutation(animalId)
+    const [files, setFiles] = useState<Partial<Record<DocType, File | null>>>(
+        {},
+    )
 
     const {
         control,
         handleSubmit,
         reset,
-        formState: { errors },
+        formState: { errors, isSubmitting },
     } = useForm<NewTherapy>({
-        resolver: zodResolver(newTherapySchema),
+        resolver: zodResolver(therapy ? editTherapySchema : newTherapySchema),
         defaultValues: {
-            start_date: "",
-            end_date: null,
-            description: "",
-            reminder_value: null,
-            reminder_unit: null,
+            start_date: therapy?.start_date ?? "",
+            end_date: therapy?.end_date ?? null,
+            description: therapy?.description ?? "",
+            reminder_value: therapy?.reminder_value ?? null,
+            reminder_unit: therapy?.reminder_unit ?? null,
         },
     })
 
     const onSubmit = async (values: NewTherapy) => {
+        if (vet?.id !== therapy?.vet?.id) values.vet_id = vet?.id ?? null
         try {
-            await mutation.mutateAsync(values)
+            if (therapy) {
+                const data: TherapyUpdate = {
+                    ...values,
+                    reminder_unit: values.reminder_unit ?? null,
+                    reminder_value: values.reminder_value ?? null,
+                }
+                for (const type of DOC_TYPES) {
+                    const file = files[type]
+                    if (file !== undefined) {
+                        data[`${type}_document_id`] = file
+                            ? await apiService.uploadDoc(file)
+                            : null
+                    }
+                }
+                await update.mutateAsync({ id: therapy.id, data })
+            } else {
+                await create.mutateAsync(values)
+            }
             toastService.showSuccess("Terapia salvata")
             reset()
             onSuccess()
@@ -102,7 +197,7 @@ const TherapyForm = ({
                         render={({ field }) => (
                             <Calendar
                                 value={
-                                    field.value ? new Date(field.value) : null
+                                    field.value ? parseISO(field.value) : null
                                 }
                                 onChange={(e) =>
                                     field.onChange(
@@ -143,7 +238,7 @@ const TherapyForm = ({
                         render={({ field }) => (
                             <Calendar
                                 value={
-                                    field.value ? new Date(field.value) : null
+                                    field.value ? parseISO(field.value) : null
                                 }
                                 onChange={(e) =>
                                     field.onChange(
@@ -175,7 +270,7 @@ const TherapyForm = ({
 
             <div className="flex flex-col gap-1">
                 <label className="text-sm font-medium">
-                    Descrizione <span className="text-red-500">*</span>
+                    Descrizione e note <span className="text-red-500">*</span>
                 </label>
                 <Controller
                     name="description"
@@ -197,6 +292,10 @@ const TherapyForm = ({
                     </small>
                 )}
             </div>
+
+            {can(Permission.BROWSE_VETS) && (
+                <VetPicker value={vet} onChange={setVet} />
+            )}
 
             <div className="flex flex-col gap-1">
                 <label className="text-sm font-medium">Reminder</label>
@@ -236,12 +335,94 @@ const TherapyForm = ({
                 </div>
             </div>
 
+            {errors.reminder_value && (
+                <small className="text-red-500">
+                    {errors.reminder_value.message}
+                </small>
+            )}
+            {therapy &&
+                DOC_TYPES.map((type) => {
+                    const id = therapy[`${type}_document_id`]
+                    const file = files[type]
+                    const label = DOC_META[type].label
+                    return (
+                        <div key={type} className="flex flex-col gap-1">
+                            <span className="text-sm font-medium">{label}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                                {id && file === undefined && (
+                                    <>
+                                        <Button
+                                            type="button"
+                                            text
+                                            size="small"
+                                            label="Apri"
+                                            onClick={() =>
+                                                apiService.openDocument(id)
+                                            }
+                                        />
+                                        <Button
+                                            type="button"
+                                            text
+                                            severity="danger"
+                                            size="small"
+                                            label="Rimuovi"
+                                            onClick={() =>
+                                                setFiles({
+                                                    ...files,
+                                                    [type]: null,
+                                                })
+                                            }
+                                        />
+                                    </>
+                                )}
+                                {file !== undefined && (
+                                    <>
+                                        <span className="break-all text-sm">
+                                            {file?.name ?? "Da rimuovere"}
+                                        </span>
+                                        <Button
+                                            type="button"
+                                            text
+                                            size="small"
+                                            label="Annulla modifica"
+                                            onClick={() =>
+                                                setFiles({
+                                                    ...files,
+                                                    [type]: undefined,
+                                                })
+                                            }
+                                        />
+                                    </>
+                                )}
+                                <label className="cursor-pointer text-primary-600 text-sm focus-within:underline">
+                                    {id || file ? "Sostituisci" : "Carica"}
+                                    <input
+                                        type="file"
+                                        className="sr-only"
+                                        aria-label={label}
+                                        accept="application/pdf,image/*"
+                                        onChange={(e) => {
+                                            const selected = e.target.files?.[0]
+                                            if (selected)
+                                                setFiles({
+                                                    ...files,
+                                                    [type]: selected,
+                                                })
+                                            e.target.value = ""
+                                        }}
+                                    />
+                                </label>
+                            </div>
+                        </div>
+                    )
+                })}
+
             <div className="flex justify-end">
                 <Button
                     type="submit"
                     label="Salva terapia"
                     icon="pi pi-save"
-                    loading={mutation.isLoading}
+                    loading={isSubmitting}
                 />
             </div>
         </form>
@@ -253,7 +434,7 @@ const getNextDueDate = (
     value: number,
     unit: ReminderUnit,
 ): Date => {
-    const start = new Date(startDate)
+    const start = parseISO(startDate)
     start.setHours(0, 0, 0, 0)
     const today = new Date()
     today.setHours(0, 0, 0, 0)
@@ -297,6 +478,8 @@ const dueDateStyle = (due: Date): { label: string; className: string } => {
 }
 
 type DocType = "prescription" | "transport"
+
+const DOC_TYPES: DocType[] = ["prescription", "transport"]
 
 const DOC_META: Record<DocType, { label: string; icon: typeof faFileLines }> = {
     prescription: { label: "Ricetta medica", icon: faFileLines },
@@ -388,6 +571,7 @@ const TherapyCard = ({
     animalId,
     onEnd,
     onDelete,
+    onEdit,
     onDocAttached,
 }: {
     therapy: Therapy
@@ -395,6 +579,7 @@ const TherapyCard = ({
     animalId: number
     onEnd?: () => void
     onDelete?: () => void
+    onEdit: () => void
     onDocAttached: () => void
 }) => (
     <div
@@ -433,6 +618,12 @@ const TherapyCard = ({
                     {therapy.description}
                 </p>
 
+                {therapy.vet && (
+                    <p className="text-sm text-surface-700">
+                        Veterinario: {vetLabel(therapy.vet)}
+                    </p>
+                )}
+
                 {/* Meta row */}
                 <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-surface-500">
                     <span className="flex items-center gap-1.5">
@@ -444,7 +635,7 @@ const TherapyCard = ({
                             Inizio:{" "}
                             <span className="font-medium text-surface-700">
                                 {format(
-                                    new Date(therapy.start_date),
+                                    parseISO(therapy.start_date),
                                     "d MMM yyyy",
                                     { locale: it },
                                 )}
@@ -462,7 +653,7 @@ const TherapyCard = ({
                                 Fine:{" "}
                                 <span className="font-medium text-surface-700">
                                     {format(
-                                        new Date(therapy.end_date),
+                                        parseISO(therapy.end_date),
                                         "d MMM yyyy",
                                         { locale: it },
                                     )}
@@ -495,6 +686,11 @@ const TherapyCard = ({
                                 therapy.reminder_value,
                                 therapy.reminder_unit,
                             )
+                            if (
+                                therapy.end_date &&
+                                due > parseISO(therapy.end_date)
+                            )
+                                return null
                             const style = dueDateStyle(due)
                             return (
                                 <span
@@ -528,30 +724,35 @@ const TherapyCard = ({
                     ))}
                 </div>
 
-                {(onEnd || onDelete) && (
-                    <div className="flex justify-end gap-2 pt-1">
-                        {active && onEnd && (
-                            <Button
-                                label="Termina terapia"
-                                icon="pi pi-stop-circle"
-                                severity="danger"
-                                text
-                                size="small"
-                                onClick={onEnd}
-                            />
-                        )}
-                        {onDelete && (
-                            <Button
-                                label="Elimina"
-                                icon="pi pi-trash"
-                                severity="danger"
-                                text
-                                size="small"
-                                onClick={onDelete}
-                            />
-                        )}
-                    </div>
-                )}
+                <div className="flex flex-wrap justify-end gap-2 pt-1">
+                    <Button
+                        label="Modifica"
+                        icon="pi pi-pencil"
+                        text
+                        size="small"
+                        onClick={onEdit}
+                    />
+                    {active && onEnd && (
+                        <Button
+                            label="Termina terapia"
+                            icon="pi pi-stop-circle"
+                            severity="danger"
+                            text
+                            size="small"
+                            onClick={onEnd}
+                        />
+                    )}
+                    {onDelete && (
+                        <Button
+                            label="Elimina"
+                            icon="pi pi-trash"
+                            severity="danger"
+                            text
+                            size="small"
+                            onClick={onDelete}
+                        />
+                    )}
+                </div>
             </div>
         </div>
     </div>
@@ -561,6 +762,7 @@ const AnimalHealth = () => {
     const { id } = useParams()
     const animalId = Number(id)
     const { user } = useAuth()
+    const [editing, setEditing] = useState<Therapy | null>(null)
     const [showForm, setShowForm] = useState(false)
     const {
         data: therapies = [],
@@ -592,7 +794,8 @@ const AnimalHealth = () => {
 
     const handleDelete = (therapyId: number) => {
         confirmDialog({
-            message: "Vuoi eliminare questa terapia? L'operazione non può essere annullata.",
+            message:
+                "Vuoi eliminare questa terapia? L'operazione non può essere annullata.",
             header: "Elimina terapia",
             icon: "pi pi-trash",
             acceptLabel: "Elimina",
@@ -612,15 +815,30 @@ const AnimalHealth = () => {
     const today = new Date()
     today.setHours(0, 0, 0, 0)
     const activeTherapies = therapies.filter(
-        (t) => !t.end_date || new Date(t.end_date) >= today,
+        (t) => !t.end_date || parseISO(t.end_date) >= today,
     )
     const pastTherapies = therapies.filter(
-        (t) => !!t.end_date && new Date(t.end_date) < today,
+        (t) => !!t.end_date && parseISO(t.end_date) < today,
     )
 
     return (
         <div className="flex flex-col gap-6">
             <ConfirmDialog />
+            <Dialog
+                header="Modifica terapia"
+                visible={!!editing}
+                className="w-full max-w-2xl mx-3"
+                onHide={() => setEditing(null)}
+            >
+                {editing && (
+                    <TherapyForm
+                        key={editing.id}
+                        animalId={animalId}
+                        therapy={editing}
+                        onSuccess={() => setEditing(null)}
+                    />
+                )}
+            </Dialog>
             <div className="flex items-center justify-between">
                 <h2 className="text-lg font-semibold">Scheda sanitaria</h2>
                 <Button
@@ -656,7 +874,12 @@ const AnimalHealth = () => {
                                     active
                                     animalId={animalId}
                                     onEnd={() => handleEnd(t.id)}
-                                    onDelete={user?.is_superuser ? () => handleDelete(t.id) : undefined}
+                                    onDelete={
+                                        user?.is_superuser
+                                            ? () => handleDelete(t.id)
+                                            : undefined
+                                    }
+                                    onEdit={() => setEditing(t)}
                                     onDocAttached={refetch}
                                 />
                             ))}
@@ -678,7 +901,12 @@ const AnimalHealth = () => {
                                     therapy={t}
                                     active={false}
                                     animalId={animalId}
-                                    onDelete={user?.is_superuser ? () => handleDelete(t.id) : undefined}
+                                    onDelete={
+                                        user?.is_superuser
+                                            ? () => handleDelete(t.id)
+                                            : undefined
+                                    }
+                                    onEdit={() => setEditing(t)}
                                     onDocAttached={refetch}
                                 />
                             ))}

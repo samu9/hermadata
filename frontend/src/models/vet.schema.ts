@@ -25,6 +25,7 @@ export const vetSchema = newVetSchema.extend({
 export type Vet = z.infer<typeof vetSchema>
 
 export const vetSearchSchema = paginationQuerySchema.extend({
+    term: z.string().optional(),
     name: z.string().trim().nullish(),
     surname: z.string().trim().nullish(),
     fiscal_code: FISCAL_CODE.nullish(),
