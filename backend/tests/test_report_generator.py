@@ -264,8 +264,9 @@ def test_variation_report(
             sex="maschio",
             entry_date=datetime.now().date(),
         ),
-        variation_date=datetime.now().date(),
+        variation_date=date(2025, 3, 7),
         adopter=AdopterVariables(
+            fiscal_code="RSSMRA80A01H501U",
             name="Mario",
             surname="Rossi",
             residence_city="Montecatini Terme",
@@ -290,12 +291,12 @@ def test_variation_report(
         f"documento {document_label} n. AA12345BB, rilasciato il 09/01/2022"
         " da Comune di Roma"
     )
-    html = template.render(**return_variables.model_dump())
+    html = " ".join(template.render(**return_variables.model_dump()).split())
     assert "stato restituito al Sig." in html
     assert "stato restituito dal Sig." not in html
     assert document in html
     assert "proprietario del cane" in html
-    assert "il suddetto cane è" in html
+    assert "Che il suddetto cane, in data 07/03/2025, è" in html
     assert "iscritto all'Anagrafe Animali d'Affezione" in html
 
     temporary_variables = variables.model_copy(
@@ -316,6 +317,22 @@ def test_variation_report(
         html = template.render(**exit_variables.model_dump())
         assert document in html
 
+    female = variables.adopter.model_copy(
+        update={"name": "Maria", "fiscal_code": "RSSMRA80A41H501Y"}
+    )
+    adoption = variables.model_copy(
+        update={"variation_type": ExitType.adoption, "adopter": female}
+    )
+    html = " ".join(template.render(**adoption.model_dump()).split())
+    assert "Associazione Amici degli Animali ODV" in html
+    assert "Via delle Padulette 24" in html
+    assert "Montecatini Terme (PT)" in html
+    assert (
+        "in data 07/03/2025, è stato adottato dalla Sig.ra Rossi Maria, nata"
+        in html
+    )
+    assert html.count("07/03/2025") == 1
+
     cat_variables = return_variables.model_copy(
         update={
             "animal": return_variables.animal.model_copy(
@@ -325,15 +342,16 @@ def test_variation_report(
     )
     html = template.render(**cat_variables.model_dump())
     assert "proprietario del gatto" in html
-    assert "il suddetto gatto è" in html
+    assert "il suddetto gatto, in data 07/03/2025, è" in html
     assert "cane" not in html
 
     release_variables = cat_variables.model_copy(
         update={"variation_type": ExitType.territory_release, "adopter": None}
     )
     html = template.render(**release_variables.model_dump())
-    assert "il suddetto gatto è stato reimmesso sul territorio il" in " ".join(
-        html.split()
+    assert (
+        "il suddetto gatto, in data 07/03/2025, è stato reimmesso sul territorio."
+        in " ".join(html.split())
     )
 
     no_race_variables = return_variables.model_copy(
@@ -343,7 +361,7 @@ def test_variation_report(
     )
     html = template.render(**no_race_variables.model_dump())
     assert "proprietario dell'animale" in html
-    assert "il suddetto animale è" in html
+    assert "il suddetto animale, in data 07/03/2025, è" in html
 
 
 @pytest.mark.parametrize(
@@ -380,7 +398,7 @@ def test_adoption_report(
             document_release_date=date(2022, 1, 9),
             document_issuer="Comune di Roma",
         ),
-        exit_date=datetime.now().date(),
+        exit_date=date(2025, 3, 7),
         notes="Test",
         location_address="Via Prova",
         location_city="LUCCA",
@@ -393,6 +411,7 @@ def test_adoption_report(
 
     template = jinja_env.get_template("adoption.jinja")
     html = template.render(**variables.model_dump())
+    assert "In data 07/03/2025, il/la sottoscritto/a" in " ".join(html.split())
     assert (
         f"documento {document_label} n. PT9876543, rilasciato il 09/01/2022"
         " da Comune di Roma, tel. 123456789," in html
