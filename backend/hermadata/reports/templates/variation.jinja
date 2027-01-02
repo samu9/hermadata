@@ -20,25 +20,24 @@
         </p>
         <ul>
             <li>
-                che il suddetto {{ animal_label }} è {% if variation_type.value == "I" %}
-                scomparso {% elif variation_type.value == "D" %} deceduto {%
-                elif variation_type.value == "C" %} stato ceduto al Sig.
-                {{ adopter.surname }} {{ adopter.name }},
-                {% include 'adopter_details.jinja' %},
-                {%elif variation_type.value == 'A'%} stato adottato dal Sig.
-                {{ adopter.surname }} {{ adopter.name }},
-                {% include 'adopter_details.jinja' %},
-                {%elif variation_type.value == 'T'%} stato affidato
-                temporaneamente al Sig.
-                {{ adopter.surname }} {{ adopter.name }},
-                {% include 'adopter_details.jinja' %},
-                {%elif variation_type.value == 'R'%} stato restituito al Sig.
-                {{ adopter.surname }} {{ adopter.name }},
-                {% include 'adopter_details.jinja' %},
-                {%elif variation_type.value == 'L'%} stato reimmesso sul
-                territorio
-                {%endif%} il
-                {{ variation_date }}.
+                Che il suddetto {{ animal_label }}, in data {{ variation_date }}, è
+                {% if variation_type.value == "I" %}scomparso
+                {%- elif variation_type.value == "D" %}deceduto
+                {%- elif variation_type.value == "L" %}stato reimmesso sul territorio
+                {%- else %}
+                    {% set adoption = variation_type.value == "A" %}
+                    {% if adoption %}stato adottato
+                    {%- elif variation_type.value == "C" %}stato ceduto
+                    {%- elif variation_type.value == "T" %}stato affidato temporaneamente
+                    {%- elif variation_type.value == "R" %}stato restituito
+                    {% endif %}
+                    {% if adopter.gender == "F" %}{{ "dalla" if adoption else "alla" }} Sig.ra
+                    {% elif adopter.gender == "M" %}{{ "dal" if adoption else "al" }} Sig.
+                    {% else %}{{ "dal Sig./dalla Sig.ra" if adoption else "al Sig./alla Sig.ra" }}
+                    {% endif %}
+                    {{ adopter.surname }} {{ adopter.name }},
+                    {% include 'adopter_details.jinja' %}
+                {%- endif %}.
             </li>
             {% if location_address %}
             <li>luogo di detenzione: {{location_address}}, {{location_city}} ({{location_province}})</li>

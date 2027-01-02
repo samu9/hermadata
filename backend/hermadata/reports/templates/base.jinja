@@ -41,14 +41,9 @@
         <div id="footer-left">rendered with <strong>{{ software_name }} v{{ software_version }}</strong></div>
         <div id="footer-right">{{ day }}</div>
         <div class="text-center">
-            <div class="font-bold">
-                <h3>{% if structure %}{{ structure.name | upper }}{% else %}CANILE HERMADA{% endif %}</h3>
-                <h3>ASSOCIAZIONE AMICI DEGLI ANIMALI</h3>
-            </div>
-            <p class="text-sm">
-                {% if structure and structure.address %}{{ structure.address }}{% endif %}
-                {% if structure and structure.city %} - {{ structure.city | upper }}{% endif %}
-            </p>
+            <div class="font-bold">Associazione Amici degli Animali ODV</div>
+            <div>Via delle Padulette 24</div>
+            <div>Montecatini Terme (PT)</div>
         </div>
         <div class="text-center">
             <h1 class="font-bold py-[2rem] text-[1.5rem]">

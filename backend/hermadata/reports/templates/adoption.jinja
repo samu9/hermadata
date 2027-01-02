@@ -1,5 +1,6 @@
 {% extends "base.jinja" %} {% block content%}
 
+{% set holder = {"F": "affidataria", "M": "affidatario"}.get(adopter.gender, "affidatario/a") %}
 <div>
     {% include 'animal_data.jinja'%}
     <div class="section">
@@ -8,9 +9,10 @@
         </p>
         <div>
             <p class="pb-2">
-                Il sottoscritto {{ adopter.surname }} {{ adopter.name }},
+                In data {{ exit_date }},
+                {% if adopter.gender == "F" %}la sottoscritta{% elif adopter.gender == "M" %}il sottoscritto{% else %}il/la sottoscritto/a{% endif %} {{ adopter.surname }} {{ adopter.name }},
                 {% include 'adopter_details.jinja' %},
-                in qualità di affidatario dell'animale di cui sopra, si impegna
+                in qualità di {{ holder }} dell'animale di cui sopra, si impegna
                 a mantenere lo stesso in buone condizioni presso la propria
                 residenza o domicilio, all'indirizzo {{location_address}}, {{location_city}} ({{location_province}}), e a non cederlo se non previa
                 segnalazione al servizio dell' ASL Toscana Centro.
@@ -33,7 +35,7 @@
             Firma del responsabile del rifugio<br/>__________________________
         </div>
         <div style="position: absolute; right: 0; width: 45%; text-align: center;">
-            Firma dell'affidatario dell'animale<br/>__________________________
+            Firma dell'{{ holder }} dell'animale<br/>__________________________
         </div>
     </div>
 </div>

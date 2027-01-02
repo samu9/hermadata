@@ -9,6 +9,7 @@ from io import BytesIO
 from typing import Annotated, NamedTuple
 
 import openpyxl
+from codicefiscale import codicefiscale
 from jinja2 import Environment
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
@@ -688,6 +689,13 @@ class AdopterVariables(BaseModel):
     document_number: NullableString
     document_release_date: NullableDate
     document_issuer: NullableString
+
+    @computed_field
+    @property
+    def gender(self) -> str | None:
+        if self.fiscal_code and codicefiscale.is_valid(self.fiscal_code):
+            return codicefiscale.decode(self.fiscal_code)["gender"]
+        return None
 
     @field_validator("document_type", mode="before")
     @classmethod

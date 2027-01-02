@@ -1,6 +1,6 @@
 {#- Adopter details after the name: birth, residence, fiscal code, identity document and phone, separated by commas. -#}
 {%- set document %}{% include "adopter_document.jinja" %}{% endset -%}
-nato il {{ adopter.birth_date }} a {{ adopter.birth_city }}, residente in {{ adopter.residence_city }}
+{{ "nata" if adopter.gender == "F" else "nato" if adopter.gender == "M" else "nato/a" }} il {{ adopter.birth_date }} a {{ adopter.birth_city }}, residente in {{ adopter.residence_city }}
 {%- if adopter.fiscal_code %}, C.F. {{ adopter.fiscal_code }}{% endif %}
 {%- if document %}, {{ document }}{% endif %}
 {%- if adopter.phone %}, tel. {{ adopter.phone }}{% endif -%}
